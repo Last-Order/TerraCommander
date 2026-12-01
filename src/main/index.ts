@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, session } from 'electron';
+import { app, BrowserWindow, dialog, nativeImage, session } from 'electron';
 import log from 'electron-log/main';
 import { fallbackLanguage, type AppLanguage } from '@shared/language';
 import { setApplicationMenu } from './application-menu';
+import windowIconPath from './assets/icon.png?asset';
 import { registerIpcHandlers } from './ipc';
 import { nativeMessages } from './native-messages';
 import { isTrustedRenderer } from './security';
@@ -48,6 +49,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 640,
     title: 'TerraCommander',
+    icon: nativeImage.createFromPath(windowIconPath),
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

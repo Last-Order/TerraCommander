@@ -8,6 +8,7 @@ files:
 asar: true
 win:
   executableName: TerraCommander
+  icon: build/icon.ico
   target:
     - target: nsis
       arch: [x64]
