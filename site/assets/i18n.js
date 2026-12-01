@@ -9,7 +9,11 @@
       'meta.privacyTitle': 'Privacy Policy — TerraCommander',
       'meta.privacyDesc':
         'Privacy Policy for TerraCommander, an open-source local-first desktop file manager.',
+      'meta.termsTitle': 'Terms of Service — TerraCommander',
+      'meta.termsDesc':
+        'Terms of Service for TerraCommander, an open-source local-first desktop file manager.',
       'nav.privacy': 'Privacy',
+      'nav.terms': 'Terms',
       'home.heroTitle': 'One quiet workspace for local and cloud files.',
       'home.heroSubtitle':
         'An open-source desktop file manager for local drives and Google Drive. Direct transfers, local encryption, zero cloud intermediaries.',
@@ -50,6 +54,7 @@
       'home.privacyBandLink': 'Read Privacy Policy',
       'footer.home': 'Home',
       'footer.privacy': 'Privacy Policy',
+      'footer.terms': 'Terms of Service',
       'footer.releases': 'Releases',
       'privacy.backHome': 'Back to Home',
       'privacy.title': 'Privacy Policy',
@@ -103,6 +108,47 @@
       'privacy.s6ContactBefore':
         'For privacy questions or security reports, please open an issue on ',
       'privacy.s6ContactAfter': '.',
+      'terms.backHome': 'Back to Home',
+      'terms.title': 'Terms of Service',
+      'terms.updated': 'Last updated: December 2, 2026',
+      'terms.summary':
+        'TerraCommander is open-source desktop software provided “as is” for managing your local files and connected cloud storage accounts directly from your own device.',
+      'terms.s1Title': '1. Acceptance of Terms',
+      'terms.s1Body':
+        'By downloading, installing, or using TerraCommander, you agree to be bound by these Terms of Service. If you do not agree to these terms, do not use the software.',
+      'terms.s2Title': '2. Scope of the Software',
+      'terms.s2Body1':
+        'TerraCommander is a local-first desktop file manager that runs on your computer. It allows you to browse and manage local directories alongside supported third-party cloud storage services such as Google Drive.',
+      'terms.s2Body2':
+        'TerraCommander does not provide hosted cloud storage, backend sync servers, or user account hosting.',
+      'terms.s3Title': '3. Third-Party Services',
+      'terms.s3Body1':
+        'When you connect an external storage provider (such as Google Drive), your use of that service remains subject to the provider’s own terms of service, privacy policy, and API quotas.',
+      'terms.s3Body2':
+        'We are not responsible for the availability, changes, rate limits, or policies of any third-party service.',
+      'terms.s4Title': '4. Your Responsibilities',
+      'terms.s4Item1':
+        'You are solely responsible for the files and accounts you access through TerraCommander and for complying with all applicable laws.',
+      'terms.s4Item2':
+        'File operations such as overwriting, moving, or deleting items directly affect your local storage or connected cloud drives. Maintain independent backups of important data.',
+      'terms.s4Item3':
+        'You are responsible for safeguarding access to your local computer and operating system user profile where encrypted account credentials are stored.',
+      'terms.s5Title': '5. Disclaimer of Warranties',
+      'terms.s5Body':
+        'TerraCommander is provided on an “AS IS” and “AS AVAILABLE” basis, without warranties of any kind, whether express, implied, or statutory, including but not limited to implied warranties of merchantability, fitness for a particular purpose, non-infringement, or uninterrupted operation.',
+      'terms.s6Title': '6. Limitation of Liability',
+      'terms.s6Body':
+        'To the maximum extent permitted by applicable law, the authors and contributors of TerraCommander shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of data, files, revenue, or profits arising out of or related to your use of or inability to use the software.',
+      'terms.s7Title': '7. Privacy',
+      'terms.s7BodyBefore':
+        'Details on how TerraCommander handles local preferences and Google OAuth credentials are described in our ',
+      'terms.s7PrivacyLink': 'Privacy Policy',
+      'terms.s7BodyAfter': '.',
+      'terms.s8Title': '8. Changes & Contact',
+      'terms.s8Body1':
+        'We may update these Terms of Service from time to time. Updated terms take effect when published on this page with a revised update date.',
+      'terms.s8ContactBefore': 'If you have questions about these terms, please open an issue on ',
+      'terms.s8ContactAfter': '.',
     },
     'zh-CN': {
       'meta.homeTitle': 'TerraCommander — 极简本地与云端桌面文件管理器',
@@ -110,7 +156,10 @@
         'TerraCommander 是一款开源桌面文件管理器，统一管理本地磁盘与 Google Drive，直连传输、本地加密。',
       'meta.privacyTitle': '隐私政策 — TerraCommander',
       'meta.privacyDesc': 'TerraCommander 开源本地优先桌面文件管理器的隐私政策说明。',
+      'meta.termsTitle': '服务条款 — TerraCommander',
+      'meta.termsDesc': 'TerraCommander 开源本地优先桌面文件管理器的服务条款说明。',
       'nav.privacy': '隐私政策',
+      'nav.terms': '服务条款',
       'home.heroTitle': '在一个安静的桌面空间，统一管理本地与云端文件。',
       'home.heroSubtitle':
         '面向本地磁盘与 Google Drive 的开源桌面文件管理器。直连传输、系统级加密存储，无任何云端中转服务器。',
@@ -151,6 +200,7 @@
       'home.privacyBandLink': '阅读隐私政策',
       'footer.home': '首页',
       'footer.privacy': '隐私政策',
+      'footer.terms': '服务条款',
       'footer.releases': '版本发布',
       'privacy.backHome': '返回首页',
       'privacy.title': '隐私政策',
@@ -199,6 +249,45 @@
         '若本隐私政策未来发生变更，更新后的内容将在本页面发布并同步更新日期，变更记录亦可在开源仓库中公开查阅。',
       'privacy.s6ContactBefore': '如有隐私相关问题或安全反馈，请通过 ',
       'privacy.s6ContactAfter': ' 提交反馈。',
+      'terms.backHome': '返回首页',
+      'terms.title': '服务条款',
+      'terms.updated': '最后更新：2026 年 12 月 2 日',
+      'terms.summary':
+        'TerraCommander 是一款按“现状”提供的开源桌面软件，用于在你的本地设备上直接管理本地文件及已连接的云存储账号。',
+      'terms.s1Title': '1. 条款接受',
+      'terms.s1Body':
+        '下载、安装或使用 TerraCommander 即表示你同意遵守本服务条款。如果你不同意这些条款，请勿使用本软件。',
+      'terms.s2Title': '2. 软件范围',
+      'terms.s2Body1':
+        'TerraCommander 是运行在你本地电脑上的文件管理器，支持在统一界面中浏览和管理本地目录及受支持的第三方云存储服务（如 Google Drive）。',
+      'terms.s2Body2': 'TerraCommander 不提供托管云存储空间、后端同步服务器或用户账号托管服务。',
+      'terms.s3Title': '3. 第三方服务',
+      'terms.s3Body1':
+        '当你连接外部存储服务商（如 Google Drive）时，你对该服务的使用仍受对应服务商自身的服务条款、隐私政策及 API 配额规则约束。',
+      'terms.s3Body2': '我们不对任何第三方服务的可用性、接口变更、速率限制或其政策调整承担责任。',
+      'terms.s4Title': '4. 用户责任',
+      'terms.s4Item1':
+        '你应对通过 TerraCommander 访问的所有文件与账号自行负责，并确保使用行为遵守相关适用法律法规。',
+      'terms.s4Item2':
+        '覆盖、移动、删除等文件操作会直接作用于你的本地存储或已连接的云端硬盘，请自行做好重要数据的独立备份。',
+      'terms.s4Item3':
+        '加密后的账号凭据保存在你本地的操作系统用户配置中，你应妥善保护个人电脑与系统账号的访问安全。',
+      'terms.s5Title': '5. 免责声明',
+      'terms.s5Body':
+        'TerraCommander 按“现状（AS IS）”和“可用（AS AVAILABLE）”原则提供，不附带任何明示、默示或法定的保证，包括但不限于适销性、特定用途适用性、不侵权或持续不中断运行的保证。',
+      'terms.s6Title': '6. 责任限制',
+      'terms.s6Body':
+        '在适用法律允许的最大范围内，TerraCommander 的作者与贡献者不对因使用或无法使用本软件而导致的任何间接、附带、特殊、衍生或惩罚性损害，或任何数据、文件、收入或利润损失承担责任。',
+      'terms.s7Title': '7. 隐私说明',
+      'terms.s7BodyBefore':
+        '关于 TerraCommander 如何处理本地偏好设置及 Google OAuth 凭据的详细信息，请参阅我们的 ',
+      'terms.s7PrivacyLink': '隐私政策',
+      'terms.s7BodyAfter': '。',
+      'terms.s8Title': '8. 条款变更与联系方式',
+      'terms.s8Body1':
+        '我们可能会不时更新本服务条款。更新后的条款自在本页面发布并更新日期之时起生效。',
+      'terms.s8ContactBefore': '如对本服务条款有任何疑问，请通过 ',
+      'terms.s8ContactAfter': ' 提交反馈。',
     },
   };
 
@@ -234,13 +323,18 @@
     return normalizeLang(navigator.language) || 'en';
   }
 
+  const pageMetaKeys = {
+    home: ['meta.homeTitle', 'meta.homeDesc'],
+    privacy: ['meta.privacyTitle', 'meta.privacyDesc'],
+    terms: ['meta.termsTitle', 'meta.termsDesc'],
+  };
+
   function applyLanguage(lang) {
     const dict = translations[lang] || translations.en;
     document.documentElement.lang = lang;
 
     const page = document.body.dataset.page || 'home';
-    const titleKey = page === 'privacy' ? 'meta.privacyTitle' : 'meta.homeTitle';
-    const descKey = page === 'privacy' ? 'meta.privacyDesc' : 'meta.homeDesc';
+    const [titleKey, descKey] = pageMetaKeys[page] || pageMetaKeys.home;
 
     if (dict[titleKey]) {
       document.title = dict[titleKey];
