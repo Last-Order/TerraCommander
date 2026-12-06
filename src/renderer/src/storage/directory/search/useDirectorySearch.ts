@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useKeyboardShortcuts } from '@renderer/shortcuts/useKeyboardShortcuts';
 import type { DirectoryRow } from '../directory-types';
 import { matchDirectoryRows } from './directory-search';
@@ -19,6 +19,24 @@ export interface UseDirectorySearchOptions {
   onSelectAll: (locators: readonly string[], primaryLocator: string | null) => void;
 }
 
+function resolveActiveMatchIndex(matches: readonly string[], locator: string | null): number {
+  if (matches.length === 0) return -1;
+  const matched = locator === null ? -1 : matches.indexOf(locator);
+  return matched !== -1 ? matched : 0;
+}
+
+function resolveNextMatchIndex(
+  matches: readonly string[],
+  locator: string | null,
+  direction: -1 | 1,
+): number {
+  const current = locator === null ? -1 : matches.indexOf(locator);
+  if (current === -1) {
+    return direction === 1 ? 0 : matches.length - 1;
+  }
+  return (current + direction + matches.length) % matches.length;
+}
+
 export function useDirectorySearch({
   rows,
   onOpen,
@@ -34,6 +52,7 @@ export function useDirectorySearch({
     caseSensitive: false,
     useRegex: false,
   });
+
   const { matches, invalidPattern } = useMemo(
     () =>
       matchDirectoryRows(rows, search.query, {
@@ -42,14 +61,33 @@ export function useDirectorySearch({
       }),
     [rows, search.query, search.caseSensitive, search.useRegex],
   );
-  const index = search.locator === null ? -1 : matches.indexOf(search.locator);
-  if (index === -1 && (matches.length > 0 || search.locator !== null)) {
-    setSearch({ ...search, locator: matches[0] ?? null });
-  }
 
-  useLayoutEffect(() => {
-    if (search.opened && search.query) onMatch(search.locator);
-  }, [search, onMatch]);
+  const index = resolveActiveMatchIndex(matches, search.locator);
+  const activeLocator = index >= 0 ? (matches[index] ?? null) : null;
+
+  const applySearch = (
+    next: Pick<DirectorySearchState, 'query' | 'caseSensitive' | 'useRegex'>,
+    preferredLocator: string | null,
+  ) => {
+    const { matches: nextMatches } = matchDirectoryRows(rows, next.query, {
+      caseSensitive: next.caseSensitive,
+      useRegex: next.useRegex,
+    });
+    const nextIndex = resolveActiveMatchIndex(nextMatches, preferredLocator);
+    const nextLocator = nextIndex >= 0 ? (nextMatches[nextIndex] ?? null) : null;
+
+    setSearch({
+      opened: true,
+      query: next.query,
+      caseSensitive: next.caseSensitive,
+      useRegex: next.useRegex,
+      locator: nextLocator,
+    });
+
+    if (next.query.length > 0) {
+      onMatch(nextLocator);
+    }
+  };
 
   const open = () => {
     onOpen?.();
@@ -59,23 +97,46 @@ export function useDirectorySearch({
     inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
   };
+
   const close = () => {
     if (!search.opened) return;
     setSearch((previous) => ({ ...previous, opened: false }));
     onClose?.();
   };
-  const toggleCaseSensitive = () =>
-    setSearch((previous) => ({ ...previous, caseSensitive: !previous.caseSensitive }));
-  const toggleRegex = () =>
-    setSearch((previous) => ({ ...previous, useRegex: !previous.useRegex }));
+
+  const changeQuery = (query: string) => {
+    applySearch({ query, caseSensitive: search.caseSensitive, useRegex: search.useRegex }, null);
+  };
+
+  const toggleCaseSensitive = () => {
+    if (!search.opened) return;
+    applySearch(
+      { query: search.query, caseSensitive: !search.caseSensitive, useRegex: search.useRegex },
+      activeLocator,
+    );
+  };
+
+  const toggleRegex = () => {
+    if (!search.opened) return;
+    applySearch(
+      { query: search.query, caseSensitive: search.caseSensitive, useRegex: !search.useRegex },
+      activeLocator,
+    );
+  };
+
   const navigate = (direction: -1 | 1) => {
     if (!search.opened || matches.length === 0) return;
-    const next = (index + direction + matches.length) % matches.length;
-    setSearch({ ...search, locator: matches[next] ?? null });
+    const nextIndex = resolveNextMatchIndex(matches, search.locator, direction);
+    const nextLocator = matches[nextIndex] ?? null;
+    setSearch((previous) =>
+      previous.locator === nextLocator ? previous : { ...previous, locator: nextLocator },
+    );
+    onMatch(nextLocator);
   };
+
   const selectAll = () => {
     if (!search.opened || matches.length === 0) return;
-    onSelectAll(matches, search.locator ?? matches[0] ?? null);
+    onSelectAll(matches, activeLocator);
   };
 
   useKeyboardShortcuts([
@@ -100,8 +161,7 @@ export function useDirectorySearch({
     total: matches.length,
     open,
     close,
-    changeQuery: (query: string) =>
-      setSearch((previous) => ({ ...previous, opened: true, query, locator: null })),
+    changeQuery,
     toggleCaseSensitive,
     toggleRegex,
     navigate,
