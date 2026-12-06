@@ -3,7 +3,8 @@ import { notifications } from '@mantine/notifications';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DownloadDirectoryInput } from '@renderer/downloads/DownloadDirectoryInput';
-import { errorKey, resultOf, type StorageErrorKey } from '@renderer/storage/storage-client';
+import { useSetting } from '@renderer/settings/useSetting';
+import { errorKey, type StorageErrorKey } from '@renderer/storage/storage-client';
 import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context';
 import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-context';
 import type { Entry } from '@shared/storage';
@@ -28,15 +29,13 @@ export function EntryDownloadModal({
   const { onAuthRequired } = useStorageWorkspace();
   const queue = useStorageTaskQueue();
   const { ref: parent, path: directoryPath } = useCurrentDirectory();
-  const [directory, setDirectory] = useState('');
-  const [ready, setReady] = useState(false);
+  const [draftDirectory, setDraftDirectory] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [directoryInvalid, setDirectoryInvalid] = useState(false);
   const [pendingConflict, setPendingConflict] = useState<PendingOverwriteConfirmation | null>(null);
   const pendingConfirmationId = useRef<string | null>(null);
   const active = useRef(true);
   const submitting = useRef(false);
-  const directoryEdited = useRef(false);
 
   function reportError(code: StorageErrorKey) {
     if (code === 'invalidDownloadDirectory') {
@@ -50,33 +49,18 @@ export function EntryDownloadModal({
     }
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    active.current = true;
-    void (async () => {
-      try {
-        const directorySetting = await resultOf(window.desktop.settings.get('downloads.directory'));
-        if (!cancelled) {
-          if (!directoryEdited.current) setDirectory(directorySetting);
-          setReady(true);
-        }
-      } catch (failure) {
-        if (!cancelled && !directoryEdited.current) {
-          const code = errorKey(failure);
-          if (code === 'invalidDownloadDirectory') {
-            setDirectoryInvalid(true);
-          } else {
-            notifications.show({
-              id: entryDownloadErrorNotification,
-              color: 'red',
-              message: t(`errors:${code}`),
-            });
-          }
-        }
+  const { data: defaultDirectory } = useSetting('downloads.directory', {
+    onError: (failure) => {
+      if (draftDirectory === null) {
+        reportError(errorKey(failure));
       }
-    })();
+    },
+  });
+  const directory = draftDirectory ?? defaultDirectory ?? '';
+
+  useEffect(() => {
+    active.current = true;
     return () => {
-      cancelled = true;
       active.current = false;
       const confirmationId = pendingConfirmationId.current;
       pendingConfirmationId.current = null;
@@ -86,7 +70,7 @@ export function EntryDownloadModal({
         });
       }
     };
-  }, [queue, t]);
+  }, [queue]);
 
   async function submit() {
     if (submitting.current || !directory) return;
@@ -209,9 +193,7 @@ export function EntryDownloadModal({
               disabled={blocked}
               error={directoryInvalid ? t('errors:invalidDownloadDirectory') : undefined}
               onChange={(value) => {
-                directoryEdited.current = true;
-                setDirectory(value);
-                setReady(true);
+                setDraftDirectory(value);
                 setDirectoryInvalid(false);
               }}
             />
@@ -219,7 +201,7 @@ export function EntryDownloadModal({
               <Button variant="default" disabled={blocked} onClick={onClose}>
                 {t('common:cancel')}
               </Button>
-              <Button type="submit" loading={busy} disabled={blocked || !ready || !directory}>
+              <Button type="submit" loading={busy} disabled={blocked || !directory}>
                 {t('startDownload')}
               </Button>
             </Group>

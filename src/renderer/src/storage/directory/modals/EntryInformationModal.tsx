@@ -1,6 +1,6 @@
 import { Group, Loader, Modal } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatSize } from '@renderer/format/size';
 import { errorKey, resultOf } from '@renderer/storage/storage-client';
@@ -35,6 +35,17 @@ export function EntryInformationModal({ entries, onClose }: EntryInformationProp
     { bytes: number | null } | { failed: true } | null
   >(null);
 
+  const onMeasurementError = useEffectEvent((failure: unknown) => {
+    const code = errorKey(failure);
+    setMeasurement({ failed: true });
+    notifications.show({
+      id: entryInformationErrorNotification,
+      color: 'red',
+      message: t(`errors:${code}`),
+    });
+    if (code === 'authRequired') onAuthRequired();
+  });
+
   useEffect(() => {
     const folders = entries.filter(({ kind }) => kind === 'directory').map(({ ref }) => ref);
     if (folders.length === 0) return;
@@ -47,22 +58,14 @@ export function EntryInformationModal({ entries, onClose }: EntryInformationProp
         if (active) setMeasurement({ bytes });
       },
       (failure: unknown) => {
-        if (!active) return;
-        const code = errorKey(failure);
-        setMeasurement({ failed: true });
-        notifications.show({
-          id: entryInformationErrorNotification,
-          color: 'red',
-          message: t(`errors:${code}`),
-        });
-        if (code === 'authRequired') onAuthRequired();
+        if (active) onMeasurementError(failure);
       },
     );
     return () => {
       active = false;
       void storage.cancelDirectoryMeasurement(id).catch(() => {});
     };
-  }, [entries, onAuthRequired, t]);
+  }, [entries]);
 
   const [first] = entries;
   const multiple = entries.length > 1;
