@@ -68,7 +68,7 @@ export function useDirectoryKeyboardNavigation({
 
       const activeIndex =
         state.activeLocator !== null
-          ? (state.rowIndexByLocator.get(state.activeLocator) ?? -1)
+          ? (state.getRowIndexByLocator().get(state.activeLocator) ?? -1)
           : -1;
       const fallbackIndex =
         activeIndex >= 0

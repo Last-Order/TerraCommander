@@ -79,7 +79,7 @@ export function useDirectoryDrag({ blocked }: UseDirectoryDragOptions) {
     () =>
       viewStore.subscribe((state) => {
         const current = activeDragRef.current;
-        if (current && !state.rowIndexByLocator.has(current.anchorLocator)) {
+        if (current && !state.getRowIndexByLocator().has(current.anchorLocator)) {
           clearDrag();
         }
       }),
@@ -195,7 +195,7 @@ export function useDirectoryDrag({ blocked }: UseDirectoryDragOptions) {
 
   const resolveDropTarget = (target: EventTarget | null, drag: ActiveDirectoryDrag) => {
     const state = viewStore.getState();
-    if (!state.rowIndexByLocator.has(drag.anchorLocator)) return undefined;
+    if (!state.getRowIndexByLocator().has(drag.anchorLocator)) return undefined;
     const rowElement = closestRowElement(target);
     const row = rowElement ? state.rows[Number(rowElement.dataset.index)] : undefined;
     const validTarget = canDropEntriesIntoTarget({

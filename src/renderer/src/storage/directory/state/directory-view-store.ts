@@ -29,11 +29,11 @@ interface DirectoryListingProjection {
 export interface DirectoryViewState {
   entries: DirectoryEntries;
   rows: readonly DirectoryRow[];
-  rowIndexByLocator: ReadonlyMap<string, number>;
   selectedLocators: ReadonlySet<string>;
   anchorLocator: string | null;
   activeLocator: string | null;
   viewportCommand: DirectoryViewportCommand | null;
+  getRowIndexByLocator: () => ReadonlyMap<string, number>;
   syncListing: (projection: DirectoryListingProjection) => void;
   selectEntry: (locator: string, modifiers: DirectorySelectionModifiers) => void;
   selectAll: () => void;
@@ -51,6 +51,16 @@ export type DirectoryViewStore = StoreApi<DirectoryViewState>;
 const emptyEntries: DirectoryEntries = new Map();
 const emptyRows: readonly DirectoryRow[] = [];
 const emptyIndexByLocator: ReadonlyMap<string, number> = new Map();
+const getEmptyRowIndexByLocator = (): ReadonlyMap<string, number> => emptyIndexByLocator;
+
+function createLazyRowIndex(rows: readonly DirectoryRow[]): () => ReadonlyMap<string, number> {
+  if (rows.length === 0) return getEmptyRowIndexByLocator;
+  let cached: ReadonlyMap<string, number> | undefined;
+  return () => {
+    cached ??= indexDirectoryRows(rows);
+    return cached;
+  };
+}
 
 function readSelection(state: DirectoryViewState): DirectorySelectionState {
   return {
@@ -87,11 +97,11 @@ export function createDirectoryViewStore(): DirectoryViewStore {
   return createStore<DirectoryViewState>((set) => ({
     entries: emptyEntries,
     rows: emptyRows,
-    rowIndexByLocator: emptyIndexByLocator,
     selectedLocators: initialSelection.locators,
     anchorLocator: initialSelection.anchor,
     activeLocator: initialSelection.active,
     viewportCommand: null,
+    getRowIndexByLocator: getEmptyRowIndexByLocator,
 
     syncListing: (projection) =>
       set((state) => {
@@ -113,10 +123,7 @@ export function createDirectoryViewStore(): DirectoryViewStore {
           ...(rowsChanged
             ? {
                 rows: projection.rows,
-                rowIndexByLocator:
-                  projection.rows.length > 0
-                    ? indexDirectoryRows(projection.rows)
-                    : emptyIndexByLocator,
+                getRowIndexByLocator: createLazyRowIndex(projection.rows),
               }
             : {}),
           ...selectionUpdate,
@@ -129,7 +136,7 @@ export function createDirectoryViewStore(): DirectoryViewStore {
         const next = selectDirectoryEntry(
           current,
           state.rows,
-          state.rowIndexByLocator,
+          state.getRowIndexByLocator(),
           locator,
           modifiers,
         );
@@ -139,7 +146,7 @@ export function createDirectoryViewStore(): DirectoryViewStore {
     selectAll: () =>
       set((state) => {
         const current = readSelection(state);
-        const next = selectAllDirectoryEntries(current, state.rows, state.rowIndexByLocator);
+        const next = selectAllDirectoryEntries(current, state.rows, state.getRowIndexByLocator());
         return selectionPatch(current, next) ?? state;
       }),
 

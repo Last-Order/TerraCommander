@@ -167,6 +167,8 @@ describe('StorageTaskClient', () => {
       capabilities: {},
     };
     directoryCache.save(parent, new Map([[file.ref.locator, file]]));
+    const onDirectoryChanges = vi.fn();
+    directoryCache.subscribeDirectoryChanges(parent, onDirectoryChanges);
 
     const client = new StorageTaskClient({
       directoryCache,
@@ -185,6 +187,7 @@ describe('StorageTaskClient', () => {
       ],
     });
 
+    expect(onDirectoryChanges).toHaveBeenCalledTimes(1);
     const cached = directoryCache.peek(parent);
     expect(cached?.has(file.ref.locator)).toBe(false);
     expect(cached?.get(secondFile.ref.locator)).toEqual(secondFile);

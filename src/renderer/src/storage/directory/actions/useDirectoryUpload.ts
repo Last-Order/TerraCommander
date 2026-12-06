@@ -78,7 +78,7 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
     const locator = activeDropTarget.entry.ref.locator;
     const syncFolderTarget = () => {
       const state = viewStore.getState();
-      const index = state.rowIndexByLocator.get(locator);
+      const index = state.getRowIndexByLocator().get(locator);
       const row = index !== undefined ? state.rows[index] : undefined;
       const next: LocalFileDropTarget | null =
         row && canDropLocalFilesIntoDirectory(row.entry, (ref) => directoryEffects.isBusy(ref))

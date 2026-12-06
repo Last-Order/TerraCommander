@@ -141,9 +141,7 @@ export class StorageTaskClient implements TaskQueueViewClient<
         this.applyTaskProgress(event.taskId, event.progress);
         return;
       case 'directory-changes':
-        // TODO: Add batch apply support to DirectoryCache and useDirectoryListing
-        // to avoid cloning the full directory entries Map once per change in large directories.
-        for (const change of event.changes) this.applyDirectoryChange(change);
+        this.applyDirectoryChanges(event.changes);
         return;
       case 'auth-required':
         this.onAuthRequired();
@@ -165,38 +163,26 @@ export class StorageTaskClient implements TaskQueueViewClient<
     });
   }
 
-  private applyDirectoryChange(change: StorageDirectoryChange): void {
-    switch (change.kind) {
-      case 'renamed':
+  private applyDirectoryChanges(changes: readonly StorageDirectoryChange[]): void {
+    try {
+      this.directoryCache.applyChanges(changes);
+    } catch {
+      console.error('Could not apply directory changes; invalidating affected directory caches.');
+      const connectionIds = new Set<string>();
+      for (const change of changes) {
+        connectionIds.add(
+          change.kind === 'invalidate-connection'
+            ? change.connectionId
+            : change.parent.connectionId,
+        );
+      }
+      for (const connectionId of connectionIds) {
         try {
-          this.directoryCache.rename(change);
+          this.directoryCache.invalidateConnection(connectionId);
         } catch {
-          console.error('Could not apply the rename result; invalidating the directory cache.');
-          this.directoryCache.invalidateConnection(change.parent.connectionId);
+          console.error('Directory cache invalidation failed.');
         }
-        return;
-      case 'removed':
-        try {
-          this.directoryCache.remove(change);
-        } catch {
-          console.error('Could not apply the deletion result; invalidating the directory cache.');
-          this.directoryCache.invalidateConnection(change.parent.connectionId);
-        }
-        return;
-      case 'added':
-        try {
-          this.directoryCache.add(change);
-        } catch {
-          console.error('Could not apply the upload result; invalidating the directory cache.');
-          this.directoryCache.invalidateConnection(change.parent.connectionId);
-        }
-        return;
-      case 'invalidate-connection':
-        try {
-          this.directoryCache.invalidateConnection(change.connectionId);
-        } catch {
-          console.error('Download directory refresh failed.');
-        }
+      }
     }
   }
 }

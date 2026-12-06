@@ -8,14 +8,9 @@ import {
   type StorageErrorKey,
 } from '@renderer/storage/storage-client';
 import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context';
-import { entryKey, type Entry } from '@shared/storage';
+import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
-import {
-  addDirectoryEntry,
-  removeDirectoryEntry,
-  replaceRenamedEntry,
-  type DirectoryEntries,
-} from './directory-cache';
+import { applyDirectoryEntryChanges, type DirectoryEntries } from './directory-cache';
 
 const directoryLoadErrorNotification = 'directory-load-error';
 
@@ -146,57 +141,67 @@ export function useDirectoryListing({ cacheable, version }: ListingOptions) {
 
   const { phase, entries } = listing;
   const snapshot = listingSnapshot(listing);
+  const listingRef = useRef(listing);
+
+  useLayoutEffect(() => {
+    listingRef.current = listing;
+  }, [listing]);
 
   useLayoutEffect(
     () =>
-      cache.subscribeAdditions(({ parent: changedParent, entry }) => {
-        if (entryKey(changedParent) !== entryKey(parent)) return;
-        currentRequest.current?.additions.set(entry.ref.locator, entry);
-        setListing((current) => {
-          const entries = addDirectoryEntry(current.entries, entry);
-          if (current.phase === 'error' && current.snapshot) {
-            return { ...current, entries, snapshot: addDirectoryEntry(current.snapshot, entry) };
+      cache.subscribeDirectoryChanges(parent, (batch) => {
+        const additions = currentRequest.current?.additions;
+        let hasStructuralChange = false;
+        for (const change of batch.changes) {
+          switch (change.kind) {
+            case 'added':
+              additions?.set(change.entry.ref.locator, change.entry);
+              break;
+            case 'removed':
+              hasStructuralChange = true;
+              additions?.delete(change.ref.locator);
+              break;
+            case 'renamed':
+              hasStructuralChange = true;
+              if (additions?.delete(change.previous.locator)) {
+                additions.set(change.entry.ref.locator, change.entry);
+              }
+              break;
           }
-          return { ...current, entries };
+        }
+
+        const resolveEntries = (currentEntries: DirectoryEntries) =>
+          batch.nextEntries !== undefined && currentEntries === batch.previousEntries
+            ? batch.nextEntries
+            : applyDirectoryEntryChanges(currentEntries, batch.changes);
+
+        if (
+          hasStructuralChange &&
+          (currentRequest.current !== null || listingSnapshot(listingRef.current) === undefined)
+        ) {
+          void load(resolveEntries(listingRef.current.entries));
+          return;
+        }
+
+        setListing((current) => {
+          const nextEntries = resolveEntries(current.entries);
+          if (hasStructuralChange) {
+            if (current.phase === 'ready' && nextEntries === current.entries) return current;
+            return { phase: 'ready', entries: nextEntries };
+          }
+          if (current.phase === 'error' && current.snapshot) {
+            const nextSnapshot =
+              current.snapshot === current.entries ? nextEntries : resolveEntries(current.snapshot);
+            if (nextEntries === current.entries && nextSnapshot === current.snapshot) {
+              return current;
+            }
+            return { ...current, entries: nextEntries, snapshot: nextSnapshot };
+          }
+          if (nextEntries === current.entries) return current;
+          return { ...current, entries: nextEntries };
         });
       }),
-    [cache, parent],
-  );
-
-  useLayoutEffect(
-    () =>
-      cache.subscribeRemovals(({ parent: changedParent, ref }) => {
-        if (entryKey(changedParent) !== entryKey(parent)) return;
-        currentRequest.current?.additions.delete(ref.locator);
-        if (currentRequest.current !== null || snapshot === undefined) {
-          void load(removeDirectoryEntry(entries, ref.locator));
-        } else {
-          setListing((current) => ({
-            phase: 'ready',
-            entries: removeDirectoryEntry(current.entries, ref.locator),
-          }));
-        }
-      }),
-    [cache, parent, snapshot, entries, load],
-  );
-
-  useLayoutEffect(
-    () =>
-      cache.subscribeRenames((change) => {
-        if (entryKey(change.parent) !== entryKey(parent)) return;
-        const { previous, entry } = change;
-        const additions = currentRequest.current?.additions;
-        if (additions?.delete(previous.locator)) additions.set(entry.ref.locator, entry);
-        if (currentRequest.current !== null || snapshot === undefined) {
-          void load(replaceRenamedEntry(entries, previous.locator, entry));
-        } else {
-          setListing((current) => ({
-            phase: 'ready',
-            entries: replaceRenamedEntry(current.entries, previous.locator, entry),
-          }));
-        }
-      }),
-    [cache, parent, snapshot, entries, load],
+    [cache, parent, load],
   );
 
   return {

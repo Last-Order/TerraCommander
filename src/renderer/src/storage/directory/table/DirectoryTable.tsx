@@ -103,7 +103,7 @@ export function DirectoryTable({
   const { t, i18n } = useTranslation('storage');
   const viewStore = useDirectoryViewStore();
   const rows = useDirectoryView((state) => state.rows);
-  const rowIndexByLocator = useDirectoryView((state) => state.rowIndexByLocator);
+  const getRowIndexByLocator = useDirectoryView((state) => state.getRowIndexByLocator);
   const activeLocator = useDirectoryView((state) => state.activeLocator);
   const viewportCommand = useDirectoryView((state) => state.viewportCommand);
   const drag = useDirectoryDrag({
@@ -136,7 +136,7 @@ export function DirectoryTable({
   const { tableRef, enabled, scrollMargin, virtualizer, getPageStep, syncScrollPadding } =
     useDirectoryVirtualizer({
       rows,
-      rowIndexByLocator,
+      getRowIndexByLocator,
       scrollElement,
       canSort,
       pinnedLocators,

@@ -8,6 +8,7 @@ import {
 } from './directory-navigation';
 
 const estimatedRowHeight = 36;
+const emptyPinnedIndexes: readonly number[] = [];
 
 function parsePixelValue(value: string): number {
   const parsed = Number.parseFloat(value);
@@ -16,7 +17,7 @@ function parsePixelValue(value: string): number {
 
 interface UseDirectoryVirtualizerOptions {
   rows: readonly DirectoryRow[];
-  rowIndexByLocator: ReadonlyMap<string, number>;
+  getRowIndexByLocator: () => ReadonlyMap<string, number>;
   scrollElement: HTMLDivElement | null;
   canSort: boolean;
   pinnedLocators: readonly string[];
@@ -26,7 +27,7 @@ interface UseDirectoryVirtualizerOptions {
 
 export function useDirectoryVirtualizer({
   rows,
-  rowIndexByLocator,
+  getRowIndexByLocator,
   scrollElement,
   canSort,
   pinnedLocators,
@@ -39,13 +40,15 @@ export function useDirectoryVirtualizer({
   const [scrollPadding, setScrollPadding] = useState<DirectoryScrollPadding>({ start: 0, end: 0 });
 
   const pinnedIndexes = useMemo(() => {
+    if (pinnedLocators.length === 0) return emptyPinnedIndexes;
+    const rowIndexByLocator = getRowIndexByLocator();
     const indexes: number[] = [];
     for (const locator of pinnedLocators) {
       const index = rowIndexByLocator.get(locator);
       if (index !== undefined) indexes.push(index);
     }
     return indexes;
-  }, [pinnedLocators, rowIndexByLocator]);
+  }, [pinnedLocators, getRowIndexByLocator]);
 
   const rangeExtractor = useCallback(
     (range: Range) => {
@@ -118,7 +121,7 @@ export function useDirectoryVirtualizer({
 
   useLayoutEffect(() => {
     if (viewportCommand === null) return;
-    const targetIndex = rowIndexByLocator.get(viewportCommand.locator) ?? -1;
+    const targetIndex = getRowIndexByLocator().get(viewportCommand.locator) ?? -1;
     if (targetIndex < 0) {
       onViewportCommandHandled(viewportCommand.seq);
       return;
@@ -139,7 +142,7 @@ export function useDirectoryVirtualizer({
       row?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
     }
     onViewportCommandHandled(viewportCommand.seq);
-  }, [viewportCommand, rowIndexByLocator, enabled, virtualizer, onViewportCommandHandled]);
+  }, [viewportCommand, getRowIndexByLocator, enabled, virtualizer, onViewportCommandHandled]);
 
   const getPageStep = useCallback(() => {
     if (!scrollElement) return 10;
