@@ -22,6 +22,7 @@ interface CredentialPickerProps {
   selectedId: string | null;
   disabled?: boolean;
   onSelect: (credentialId: string | null) => void;
+  onBack?: (() => void) | undefined;
   onCreatingChange?: (creating: boolean) => void;
 }
 
@@ -37,6 +38,7 @@ export function CredentialPicker({
   selectedId,
   disabled = false,
   onSelect,
+  onBack,
   onCreatingChange,
 }: CredentialPickerProps) {
   const { t } = useTranslation(['credentials', 'common', 'errors']);
@@ -111,6 +113,12 @@ export function CredentialPicker({
   if (showCreateForm) {
     const activeDescriptor =
       compatibleTypes.length === 1 ? compatibleTypes[0] : chosenCreateDescriptor;
+    const handleBack = hasAnyChoice
+      ? () => {
+          setChosenCreateDescriptor(null);
+          setCreating(false);
+        }
+      : onBack;
 
     if (!activeDescriptor) {
       return (
@@ -124,12 +132,12 @@ export function CredentialPicker({
             types={compatibleTypes}
             onSelect={(descriptor) => setChosenCreateDescriptor(descriptor)}
           />
-          {hasAnyChoice && (
+          {handleBack && (
             <Button
               variant="default"
               size="compact-sm"
               style={{ alignSelf: 'flex-end' }}
-              onClick={() => setCreating(false)}
+              onClick={handleBack}
             >
               {t('common:back')}
             </Button>
@@ -148,16 +156,9 @@ export function CredentialPicker({
         <CredentialForm
           descriptor={activeDescriptor}
           submitLabel={t('common:save')}
-          cancelLabel={hasAnyChoice ? t('common:back') : undefined}
+          cancelLabel={handleBack ? t('common:back') : undefined}
           onBack={compatibleTypes.length > 1 ? () => setChosenCreateDescriptor(null) : undefined}
-          onCancel={
-            hasAnyChoice
-              ? () => {
-                  setChosenCreateDescriptor(null);
-                  setCreating(false);
-                }
-              : undefined
-          }
+          onCancel={handleBack}
           onSaved={(created) => {
             void mutateProfiles();
             onSelect(created.id);

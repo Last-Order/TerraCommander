@@ -146,6 +146,7 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
               selectedId={selectedCredentialId}
               disabled={authorizing}
               onSelect={setSelectedCredentialId}
+              onBack={() => setSelectedProvider(null)}
               onCreatingChange={setCreatingCredential}
             />
             {!creatingCredential && (
