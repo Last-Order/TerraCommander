@@ -4,7 +4,14 @@ import { appLanguages, fallbackLanguage, type AppLanguage } from '@shared/langua
 import { en } from './en';
 import { zhCN } from './zh-CN';
 
-export const rendererNamespaces = ['common', 'settings', 'storage', 'tasks', 'errors'] as const;
+export const rendererNamespaces = [
+  'common',
+  'settings',
+  'credentials',
+  'storage',
+  'tasks',
+  'errors',
+] as const;
 
 declare module 'i18next' {
   interface CustomTypeOptions {

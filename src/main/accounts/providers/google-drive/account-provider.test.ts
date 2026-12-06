@@ -237,4 +237,61 @@ describe('Google Drive account lifecycle', () => {
     );
     await fixture.accounts.dispose();
   });
+
+  it('authorizes, restores, verifies, and removes accounts bound to a user credential profile without build-time env vars', async () => {
+    const fixture = accountFixture();
+    await fixture.accounts.dispose();
+    vi.stubEnv('VITE_GOOGLE_DRIVE_CLIENT_ID', '');
+
+    const customClientId = 'user-owned-desktop.apps.googleusercontent.com';
+    const customClientSecret = 'user-owned-secret';
+    const services = fixture.createServices();
+    const profile = await services.runtime.credentialProfiles.create({
+      name: 'User Desktop Client',
+      type: 'google-oauth-client',
+      attributes: { clientId: customClientId },
+      secrets: { clientSecret: customClientSecret },
+    });
+
+    const added = await services.accounts.add('google-drive', {
+      method: 'browser',
+      data: { credentialProfileId: profile.id },
+    });
+    expect(fixture.gateway.authorizationUrl).toHaveBeenCalledWith(expect.anything(), {
+      clientId: customClientId,
+      clientSecret: customClientSecret,
+    });
+    expect(fixture.gateway.exchange).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      clientId: customClientId,
+      clientSecret: customClientSecret,
+    });
+
+    const listed = await services.runtime.credentialProfiles.list();
+    expect(listed[0]?.usedBy).toEqual([
+      { connectionId: added.id, provider: 'google-drive', name: 'Personal Drive' },
+    ]);
+    await expect(services.runtime.credentialProfiles.remove(profile.id)).rejects.toMatchObject({
+      code: 'CredentialInUse',
+    });
+    await expect(
+      services.runtime.credentialProfiles.update({
+        id: profile.id,
+        attributes: { clientId: 'other-client.apps.googleusercontent.com' },
+      }),
+    ).rejects.toMatchObject({ code: 'CredentialLocked' });
+    await services.runtime.dispose();
+
+    const restored = fixture.createServices();
+    await expect(restored.accounts.verify(added.id)).resolves.toMatchObject({ outcome: 'ok' });
+    expect(fixture.gateway.refresh).toHaveBeenCalledWith(
+      'refresh-google-subject-personal',
+      'google-subject-personal',
+      expect.anything(),
+      { clientId: customClientId, clientSecret: customClientSecret },
+    );
+
+    await restored.accounts.remove(added.id);
+    await expect(restored.runtime.credentialProfiles.remove(profile.id)).resolves.toBeUndefined();
+    await restored.runtime.dispose();
+  });
 });

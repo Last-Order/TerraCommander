@@ -11,7 +11,7 @@ import {
 
 type GoogleCredentialBinding = Pick<
   GoogleAccountRecord,
-  'id' | 'subject' | 'oauthClientId' | 'credentialRef'
+  'id' | 'subject' | 'oauthClientId' | 'credentialProfileId' | 'credentialRef'
 >;
 
 /** The common store protects account binding; this codec validates Google's private payload. */

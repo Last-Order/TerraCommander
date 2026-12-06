@@ -2,6 +2,12 @@ import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSWRConfig } from 'swr';
+import { CREDENTIALS_LIST_KEY } from '@renderer/credentials/credential-labels';
+import {
+  BUILT_IN_CREDENTIAL_CHOICE,
+  CredentialPicker,
+} from '@renderer/credentials/CredentialPicker';
 import type { StorageConnectionSummary, StorageProvider } from '@shared/storage-browser';
 import { errorKey, resultOf } from '../storage-client';
 import { formatStorageLabel } from '../storage-labels';
@@ -23,10 +29,13 @@ interface SetupProps {
 
 export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: SetupProps) {
   const { t } = useTranslation(['storage', 'common', 'errors']);
+  const { mutate } = useSWRConfig();
   const [connection, setConnection] = useState(intent.kind === 'manage' ? intent.connection : null);
   const [selectedProvider, setSelectedProvider] = useState<StorageProvider | null>(
     intent.kind === 'reauthorize' ? intent.connection.provider : null,
   );
+  const [selectedCredentialId, setSelectedCredentialId] = useState<string | null>(null);
+  const [creatingCredential, setCreatingCredential] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancelRequested = useRef(false);
@@ -66,6 +75,8 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
       }
       return;
     }
+    setSelectedCredentialId(null);
+    setCreatingCredential(false);
     setSelectedProvider(option.id);
   }
 
@@ -78,7 +89,12 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
         onAuthorized(existing.id);
         onClose();
       } else if (selectedProvider) {
-        const added = await resultOf(window.desktop.storage.addConnection(selectedProvider));
+        const setup =
+          selectedCredentialId && selectedCredentialId !== BUILT_IN_CREDENTIAL_CHOICE
+            ? { method: 'browser', data: { credentialProfileId: selectedCredentialId } }
+            : { method: 'browser' };
+        const added = await resultOf(window.desktop.storage.addConnection(selectedProvider, setup));
+        void mutate(CREDENTIALS_LIST_KEY);
         onAuthorized(added.id);
         if (cancelRequested.current) onClose();
         else setConnection(added);
@@ -114,24 +130,50 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
   } else if (selectedProvider) {
     content = (
       <Stack gap="md">
-        {existing && (
-          <Text size="sm">
-            {t('reauthorizeConfirmation', { name: formatStorageLabel(existing.name, t) })}
-          </Text>
+        {existing ? (
+          <>
+            <Text size="sm">
+              {t('reauthorizeConfirmation', { name: formatStorageLabel(existing.name, t) })}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {t('reauthorizeInBrowser', { name: formatStorageLabel(existing.name, t) })}
+            </Text>
+          </>
+        ) : (
+          <>
+            <CredentialPicker
+              provider={selectedProvider}
+              selectedId={selectedCredentialId}
+              disabled={authorizing}
+              onSelect={setSelectedCredentialId}
+              onCreatingChange={setCreatingCredential}
+            />
+            {!creatingCredential && (
+              <Text size="sm" c="dimmed">
+                {t('authorizeHint')}
+              </Text>
+            )}
+          </>
         )}
-        <Text size="sm" c="dimmed">
-          {existing
-            ? t('reauthorizeInBrowser', { name: formatStorageLabel(existing.name, t) })
-            : t('authorizeHint')}
-        </Text>
-        <Group justify="flex-end">
-          <Button variant="default" onClick={dismiss}>
-            {authorizing ? t('cancelAuthorization') : t('common:cancel')}
-          </Button>
-          <Button loading={authorizing} onClick={() => void authorize()}>
-            {existing ? t('reauthorize') : t('authorizeInBrowser')}
-          </Button>
-        </Group>
+        {!creatingCredential && (
+          <Group justify="flex-end">
+            {!existing && !authorizing && (
+              <Button variant="subtle" color="gray" onClick={() => setSelectedProvider(null)}>
+                {t('common:back')}
+              </Button>
+            )}
+            <Button variant="default" onClick={dismiss}>
+              {authorizing ? t('cancelAuthorization') : t('common:cancel')}
+            </Button>
+            <Button
+              loading={authorizing}
+              disabled={!existing && !selectedCredentialId}
+              onClick={() => void authorize()}
+            >
+              {existing ? t('reauthorize') : t('authorizeInBrowser')}
+            </Button>
+          </Group>
+        )}
       </Stack>
     );
   } else {

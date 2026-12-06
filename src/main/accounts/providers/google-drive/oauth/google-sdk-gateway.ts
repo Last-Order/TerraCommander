@@ -73,8 +73,11 @@ export class GoogleSdkGateway {
     this.clientId = configuration?.clientId;
   }
 
-  authorizationUrl(request: GoogleAuthorizationRequest): string {
-    const client = this.client({});
+  authorizationUrl(
+    request: GoogleAuthorizationRequest,
+    configuration?: GoogleClientConfiguration,
+  ): string {
+    const { client } = this.client({}, configuration);
     return client.generateAuthUrl({
       access_type: 'offline',
       prompt: 'select_account consent',
@@ -91,8 +94,9 @@ export class GoogleSdkGateway {
   async exchange(
     request: GoogleCodeExchange,
     ctx: OperationContext,
+    configuration?: GoogleClientConfiguration,
   ): Promise<GoogleAuthorizationGrant> {
-    const client = this.client(ctx);
+    const { client, clientId } = this.client(ctx, configuration);
     try {
       const response = await client.getToken({
         code: request.code,
@@ -101,7 +105,7 @@ export class GoogleSdkGateway {
       });
       const raw = parseAccountData(tokenResponseSchema, response.tokens, 'InvalidResponse');
       if (!raw.id_token) throw new AccountError('InvalidResponse');
-      const identity = await this.verifyIdentity(client, raw.id_token, ctx);
+      const identity = await this.verifyIdentity(client, raw.id_token, clientId, ctx);
       if (identity.nonce !== request.nonce) throw new AccountError('IdentityMismatch');
       const tokens = this.tokens(raw);
       // Missing scope metadata must not be replaced by the scopes we asked for.
@@ -122,8 +126,9 @@ export class GoogleSdkGateway {
     refreshToken: string,
     subject: string,
     ctx: OperationContext,
+    configuration?: GoogleClientConfiguration,
   ): Promise<GoogleTokenSet> {
-    const client = this.client(ctx);
+    const { client, clientId } = this.client(ctx, configuration);
     client.setCredentials({ refresh_token: refreshToken });
     let receivedTokens: unknown;
     // The SDK overwrites refresh_token after emitting this event. Copy the response
@@ -135,7 +140,7 @@ export class GoogleSdkGateway {
       await client.refreshAccessToken();
       const raw = parseAccountData(tokenResponseSchema, receivedTokens, 'InvalidResponse');
       if (raw.id_token) {
-        const identity = await this.verifyIdentity(client, raw.id_token, ctx);
+        const identity = await this.verifyIdentity(client, raw.id_token, clientId, ctx);
         if (identity.sub !== subject) throw new AccountError('IdentityMismatch');
       }
       assertNotCancelled(ctx.signal);
@@ -145,9 +150,13 @@ export class GoogleSdkGateway {
     }
   }
 
-  async check(accessToken: string, ctx: OperationContext): Promise<GoogleAccountProfile> {
+  async check(
+    accessToken: string,
+    ctx: OperationContext,
+    configuration?: GoogleClientConfiguration,
+  ): Promise<GoogleAccountProfile> {
     try {
-      const client = this.client(ctx);
+      const { client } = this.client(ctx, configuration);
       const response = await client.transporter.request<unknown>({
         url: 'https://www.googleapis.com/drive/v3/about',
         params: { fields: 'user(displayName,emailAddress)' },
@@ -162,13 +171,17 @@ export class GoogleSdkGateway {
     }
   }
 
-  private client(ctx: OperationContext): OAuth2Client {
+  private client(
+    ctx: OperationContext,
+    override?: GoogleClientConfiguration,
+  ): { client: OAuth2Client; clientId: string } {
     assertNotCancelled(ctx.signal);
-    if (!this.configuration) throw new AccountError('ClientConfigurationInvalid');
+    const active = override ?? this.configuration;
+    if (!active) throw new AccountError('ClientConfigurationInvalid');
     const client = new OAuth2Client({
-      clientId: this.configuration.clientId,
-      ...(this.configuration.clientSecret ? { clientSecret: this.configuration.clientSecret } : {}),
-      clientAuthentication: this.configuration.clientSecret
+      clientId: active.clientId,
+      ...(active.clientSecret ? { clientSecret: active.clientSecret } : {}),
+      clientAuthentication: active.clientSecret
         ? ClientAuthentication.ClientSecretPost
         : ClientAuthentication.None,
       transporter: new gaxios.Gaxios(),
@@ -184,22 +197,25 @@ export class GoogleSdkGateway {
         return options;
       },
     });
-    return client;
+    return { client, clientId: active.clientId };
   }
 
-  private async verifyIdentity(client: OAuth2Client, idToken: string, ctx: OperationContext) {
+  private async verifyIdentity(
+    client: OAuth2Client,
+    idToken: string,
+    expectedClientId: string,
+    ctx: OperationContext,
+  ) {
     let ticket;
     try {
-      const audience = this.clientId;
-      if (!audience) throw new AccountError('ClientConfigurationInvalid');
-      ticket = await client.verifyIdToken({ idToken, audience });
+      ticket = await client.verifyIdToken({ idToken, audience: expectedClientId });
     } catch (error) {
       assertNotCancelled(ctx.signal);
       if (error instanceof gaxios.GaxiosError || error instanceof AccountError) throw error;
       throw new AccountError('IdentityMismatch', error);
     }
     const identity = parseAccountData(identitySchema, ticket.getPayload(), 'IdentityMismatch');
-    if (identity.azp && identity.azp !== this.clientId) {
+    if (identity.azp && identity.azp !== expectedClientId) {
       throw new AccountError('IdentityMismatch');
     }
     assertNotCancelled(ctx.signal);

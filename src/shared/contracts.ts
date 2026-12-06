@@ -1,3 +1,4 @@
+import type { CredentialsApi } from './credentials';
 import type { DownloadsApi } from './downloads';
 import type { LanguagePreference, LanguageSettings } from './language';
 import type { SettingsApi } from './settings';
@@ -8,10 +9,18 @@ export const channels = {
   getAppInfo: 'app:get-info',
   getLanguage: 'app:get-language',
   setLanguage: 'app:set-language',
+  listCredentials: 'credentials:list',
+  listCredentialTypes: 'credentials:list-types',
+  createCredential: 'credentials:create',
+  updateCredential: 'credentials:update',
+  removeCredential: 'credentials:remove',
+  parseCredentialImport: 'credentials:parse-import',
   listConnections: 'storage:list-connections',
   listSpaces: 'storage:list-spaces',
   saveSpaces: 'storage:save-spaces',
+  getProviderSetupInfo: 'storage:get-provider-setup-info',
   addConnection: 'storage:add-connection',
+  removeConnection: 'storage:remove-connection',
   reauthorize: 'storage:reauthorize',
   cancelAuthorization: 'storage:cancel-authorization',
   listDirectory: 'storage:list-directory',
@@ -52,6 +61,7 @@ export interface DesktopApi {
     set(preference: LanguagePreference): Promise<BrowserResult<LanguageSettings>>;
   };
   storage: StorageBrowserApi;
+  credentials: CredentialsApi;
   settings: SettingsApi;
   downloads: DownloadsApi;
   tasks: TasksApi;

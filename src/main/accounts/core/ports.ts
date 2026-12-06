@@ -1,5 +1,6 @@
 import type { StructuredLogger } from '@main/common/logger';
 import type { OperationContext } from '@main/common/operation-context';
+import type { CredentialProfileService } from '@main/credentials';
 import type {
   AccountCheck,
   AccountProviderDescriptor,
@@ -31,6 +32,7 @@ export interface AccountProvider {
 export interface AccountProviderServices {
   repository: AccountRepository;
   credentials: CredentialStore;
+  credentialProfiles?: CredentialProfileService | undefined;
   logger: StructuredLogger;
 }
 

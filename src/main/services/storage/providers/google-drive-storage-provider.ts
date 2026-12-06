@@ -9,6 +9,8 @@ export function createGoogleDriveStorageProvider(): StorageProviderIntegration {
   return {
     provider: 'google-drive',
     authMode: 'browser',
+    credentialTypes: ['google-oauth-client'],
+    builtInClientDisplayId: () => import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID || undefined,
     connection: {
       kind: 'account',
       defaultAuthentication: { method: 'browser' },
@@ -19,6 +21,7 @@ export function createGoogleDriveStorageProvider(): StorageProviderIntegration {
         detail:
           account.email && account.displayName ? 'Google Drive · ' + account.email : 'Google Drive',
         needsAuthorization,
+        removable: true,
         spaces,
       }),
     },

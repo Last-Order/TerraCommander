@@ -4,6 +4,7 @@ import { accountError, assertNotCancelled, AccountError } from '@main/accounts/c
 import { waitForAccountOperation } from '@main/accounts/core/operations';
 import type { OperationContext } from '@main/common/operation-context';
 import type { AppLanguage } from '@shared/language';
+import type { GoogleClientConfiguration } from './client-configuration';
 import type { GoogleAuthorizationGrant, GoogleSdkGateway } from './google-sdk-gateway';
 import { listenForGoogleCallback } from './loopback-callback';
 
@@ -13,7 +14,11 @@ export class GoogleAuthorizationFlow {
     private readonly getLanguage: () => AppLanguage,
   ) {}
 
-  async authorize(ctx: OperationContext, loginHint?: string): Promise<GoogleAuthorizationGrant> {
+  async authorize(
+    ctx: OperationContext,
+    loginHint?: string,
+    configuration?: GoogleClientConfiguration,
+  ): Promise<GoogleAuthorizationGrant> {
     assertNotCancelled(ctx.signal);
     const signal = ctx.signal ?? new AbortController().signal;
     const verifier = randomBytes(32).toString('base64url');
@@ -24,13 +29,16 @@ export class GoogleAuthorizationFlow {
 
     try {
       assertNotCancelled(signal);
-      const url = this.gateway.authorizationUrl({
+      const authRequest = {
         redirectUri: callback.redirectUri,
         state,
         nonce,
         codeChallenge: challenge,
         loginHint,
-      });
+      };
+      const url = configuration
+        ? this.gateway.authorizationUrl(authRequest, configuration)
+        : this.gateway.authorizationUrl(authRequest);
       try {
         await waitForAccountOperation(shell.openExternal(url), signal);
       } catch (error) {
@@ -38,16 +46,16 @@ export class GoogleAuthorizationFlow {
         throw new AccountError('BrowserUnavailable', error);
       }
       const code = await waitForAccountOperation(callback.code, signal);
+      const exchangeRequest = {
+        redirectUri: callback.redirectUri,
+        code,
+        codeVerifier: verifier,
+        nonce,
+      };
       const grant = await waitForAccountOperation(
-        this.gateway.exchange(
-          {
-            redirectUri: callback.redirectUri,
-            code,
-            codeVerifier: verifier,
-            nonce,
-          },
-          ctx,
-        ),
+        configuration
+          ? this.gateway.exchange(exchangeRequest, ctx, configuration)
+          : this.gateway.exchange(exchangeRequest, ctx),
         signal,
       );
       assertNotCancelled(signal);

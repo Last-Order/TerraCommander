@@ -1,10 +1,15 @@
 import { accountError, assertNotCancelled, AccountError } from '@main/accounts/core/errors';
 import { waitForAccountOperation } from '@main/accounts/core/operations';
 import type { OperationContext } from '@main/common/operation-context';
+import type { CredentialProfileService } from '@main/credentials';
 import type { AccountSummary } from '@shared/accounts';
 import type { GoogleAccountRepository } from './account-repository';
 import type { GoogleDriveCredentials } from './credentials';
 import { requireDriveScope, type GoogleAccountRecord, type SavedCredentials } from './models';
+import {
+  resolveGoogleClientConfiguration,
+  type GoogleClientConfiguration,
+} from './oauth/client-configuration';
 import type { GoogleSdkGateway, GoogleTokenSet } from './oauth/google-sdk-gateway';
 
 interface TokenSession {
@@ -19,6 +24,7 @@ interface TokenProviderOptions {
   repository: GoogleAccountRepository;
   credentials: GoogleDriveCredentials;
   gateway: GoogleSdkGateway;
+  credentialProfiles?: CredentialProfileService | undefined;
 }
 
 /** Account lifetimes own refreshes; individual callers only own their wait for a result. */
@@ -41,7 +47,7 @@ export class GoogleTokenProvider {
     this.assertAccountUsable(id);
     assertNotCancelled(ctx.signal);
     const record = this.options.repository.get(id);
-    if (record.oauthClientId !== this.options.gateway.clientId) {
+    if (!record.credentialProfileId && record.oauthClientId !== this.options.gateway.clientId) {
       throw new AccountError('ClientConfigurationInvalid');
     }
     const session = this.session(id);
@@ -142,8 +148,27 @@ export class GoogleTokenProvider {
         record = await this.saveCredentials(record, opened.credentials, ctx);
       }
 
+      let clientConfiguration: GoogleClientConfiguration | undefined;
+      if (record.credentialProfileId) {
+        clientConfiguration = await resolveGoogleClientConfiguration(
+          this.options.credentialProfiles,
+          record.credentialProfileId,
+          ctx,
+        );
+        if (clientConfiguration.clientId !== record.oauthClientId) {
+          throw new AccountError('ClientConfigurationInvalid');
+        }
+      }
+
       const tokens = await waitForAccountOperation(
-        this.options.gateway.refresh(opened.credentials.refreshToken, record.subject, ctx),
+        clientConfiguration
+          ? this.options.gateway.refresh(
+              opened.credentials.refreshToken,
+              record.subject,
+              ctx,
+              clientConfiguration,
+            )
+          : this.options.gateway.refresh(opened.credentials.refreshToken, record.subject, ctx),
         ctx.signal,
       );
       assertNotCancelled(ctx.signal);

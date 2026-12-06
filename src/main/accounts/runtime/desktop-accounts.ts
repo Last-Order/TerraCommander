@@ -1,6 +1,8 @@
 import { app } from 'electron';
 import log from 'electron-log/main';
+import { CredentialProfileService } from '@main/credentials';
 import { fallbackLanguage, type AppLanguage } from '@shared/language';
+import type { StorageProvider } from '@shared/storage-browser';
 import { AccountCredentialResolver } from '../core/account-credential-resolver';
 import { AccountManager } from '../core/account-manager';
 import { AccountProviderRegistry } from '../core/account-provider-registry';
@@ -12,11 +14,24 @@ import { googleDriveDescriptor } from '../providers/google-drive/descriptor';
 export function createDesktopAccountServices(
   getLanguage: () => AppLanguage = () => fallbackLanguage,
 ) {
-  const repository = new AccountRepository(app.getPath('userData'));
+  const userData = app.getPath('userData');
+  const repository = new AccountRepository(userData);
   const credentials = new CredentialStore();
+  const credentialProfiles = new CredentialProfileService(userData);
+  credentialProfiles.setUsageResolver((credentialId) =>
+    repository
+      .list()
+      .filter((record) => record.configuration.credentialProfileId === credentialId)
+      .map((record) => ({
+        connectionId: record.id,
+        provider: record.provider as StorageProvider,
+        name: record.displayName || record.email || record.provider,
+      })),
+  );
   const providers = new AccountProviderRegistry({
     repository,
     credentials,
+    credentialProfiles,
     logger: { event: (name, fields) => log.info(name, fields) },
   });
   providers.register({
@@ -30,9 +45,16 @@ export function createDesktopAccountServices(
   const accounts = new AccountManager(repository, providers);
   return {
     accounts,
+    credentialProfiles,
     credentials: new AccountCredentialResolver(repository, providers, (id) =>
       accounts.assertAccountAvailable(id),
     ),
-    dispose: () => accounts.dispose(),
+    dispose: async () => {
+      try {
+        await accounts.dispose();
+      } finally {
+        await credentialProfiles.dispose();
+      }
+    },
   };
 }

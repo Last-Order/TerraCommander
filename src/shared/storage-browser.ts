@@ -1,10 +1,17 @@
-import type { AccountErrorCode } from './accounts';
+import type { AccountErrorCode, AccountSetupRequest } from './accounts';
+import type { CredentialErrorCode, CredentialType } from './credentials';
 import type { DownloadErrorCode } from './downloads';
 import type { EntryPage, EntryRef, Space, StorageErrorCode, StorageLabel } from './storage';
 
 export const storageProviders = ['local', 'google-drive'] as const;
 export type StorageProvider = (typeof storageProviders)[number];
-export type StorageProviderAuthMode = 'none' | 'browser';
+export type StorageProviderAuthMode = 'none' | 'browser' | 'credentials';
+
+export interface StorageProviderSetupInfo {
+  readonly provider: StorageProvider;
+  readonly credentialTypes: readonly CredentialType[];
+  readonly builtInClientDisplayId?: string | undefined;
+}
 
 export interface StorageConnectionSummary {
   id: string;
@@ -12,6 +19,7 @@ export interface StorageConnectionSummary {
   name: StorageLabel;
   detail?: StorageLabel | undefined;
   needsAuthorization: boolean;
+  removable: boolean;
   spaces: Space[];
 }
 
@@ -20,7 +28,11 @@ export interface SpaceChoice {
   available: boolean;
 }
 
-export type BrowserErrorCode = AccountErrorCode | StorageErrorCode | DownloadErrorCode;
+export type BrowserErrorCode =
+  | AccountErrorCode
+  | CredentialErrorCode
+  | StorageErrorCode
+  | DownloadErrorCode;
 export type BrowserErrorKey = Uncapitalize<BrowserErrorCode>;
 export type BrowserResult<T> = { ok: true; value: T } | { ok: false; code: BrowserErrorCode };
 
@@ -32,7 +44,12 @@ export interface StorageBrowserApi {
   listConnections(): Promise<BrowserResult<StorageConnectionSummary[]>>;
   listSpaces(connectionId: string, refresh?: boolean): Promise<BrowserResult<SpaceChoice[]>>;
   saveSpaces(connectionId: string, spaceIds: string[]): Promise<BrowserResult<void>>;
-  addConnection(provider: StorageProvider): Promise<BrowserResult<StorageConnectionSummary>>;
+  getProviderSetupInfo(provider: StorageProvider): Promise<BrowserResult<StorageProviderSetupInfo>>;
+  addConnection(
+    provider: StorageProvider,
+    setup?: AccountSetupRequest,
+  ): Promise<BrowserResult<StorageConnectionSummary>>;
+  removeConnection(connectionId: string): Promise<BrowserResult<void>>;
   reauthorize(connectionId: string): Promise<BrowserResult<void>>;
   cancelAuthorization(): Promise<BrowserResult<void>>;
   listDirectory(parent: EntryRef, cursor?: string): Promise<BrowserResult<EntryPage>>;

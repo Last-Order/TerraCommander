@@ -4,7 +4,7 @@ Google Drive implements the common [account provider contract](account-managemen
 
 ## Client and Permission Decisions
 
-Use a public Desktop OAuth client and the system browser, with no hosted token intermediary. Embedded client configuration cannot serve as a confidential security boundary. Keep real client values and user credentials out of source control.
+Use a public Desktop OAuth client and the system browser, with no hosted token intermediary. Embedded client configuration cannot serve as a confidential security boundary. Keep real client values and user credentials out of source control. Desktop OAuth clients may be supplied either through user-managed credential profiles or optional build-time defaults; each saved account binds to the specific client ID (and optional credential profile) used to authorize it.
 
 The requested identity scopes support binding and display. Full Drive authorization supports general file-manager access; a per-file grant does not cover that purpose. Validate the scopes actually granted before accepting an account. The [Google models](../src/main/accounts/providers/google-drive/models.ts) define exact scope requirements; Google's [scope guidance](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) explains their meaning.
 

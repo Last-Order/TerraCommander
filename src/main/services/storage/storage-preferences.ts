@@ -101,6 +101,12 @@ export class StoragePreferences {
     this.updateConnection(id, provider, { discovered });
   }
 
+  removeConnection(id: string): void {
+    const remaining = this.snapshot.connections.filter((connection) => connection.id !== id);
+    if (remaining.length === this.snapshot.connections.length) return;
+    this.commit({ ...this.snapshot, connections: remaining });
+  }
+
   private updateConnection(
     id: string,
     provider: string,

@@ -1,9 +1,11 @@
 import { StorageError, type StorageAccess } from '@main/storage';
+import type { AccountSetupRequest } from '@shared/accounts';
 import type { EntryRef } from '@shared/storage';
 import type {
   SpaceChoice,
   StorageConnectionSummary,
   StorageProvider,
+  StorageProviderSetupInfo,
 } from '@shared/storage-browser';
 import { measureDirectorySize } from './measure-directory-size';
 import type { StorageConnectionManager } from './storage-connections';
@@ -46,12 +48,26 @@ export class StorageBrowser {
     return this.spaces.saveSpaces(id, spaceIds);
   }
 
-  addConnection(provider: StorageProvider, owner?: number): Promise<StorageConnectionSummary> {
+  getProviderSetupInfo(provider: StorageProvider): StorageProviderSetupInfo {
+    return this.connections.getProviderSetupInfo(provider);
+  }
+
+  addConnection(
+    provider: StorageProvider,
+    setup?: AccountSetupRequest,
+    owner?: number,
+  ): Promise<StorageConnectionSummary> {
     return this.connections.addConnection(
       provider,
       (id, integration) => this.spaces.displayedSpaces(id, integration),
+      setup,
       owner,
     );
+  }
+
+  async removeConnection(id: string): Promise<void> {
+    await this.connections.removeConnection(id);
+    this.spaces.removeConnection(id);
   }
 
   reauthorize(id: string, owner?: number): Promise<void> {

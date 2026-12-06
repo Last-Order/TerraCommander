@@ -1,7 +1,9 @@
 import { app, type BrowserWindow } from 'electron';
 import { z } from 'zod';
+import type { AccountSetupRequest } from '@shared/accounts';
 import { channels, type AppInfo } from '@shared/contracts';
 import { storageProviders } from '@shared/storage-browser';
+import { accountSetupSchema } from '../accounts/core/models';
 import { isTrustedRenderer } from '../security';
 import type { ApplicationServices } from '../services/application-services';
 import {
@@ -10,6 +12,7 @@ import {
 } from '../services/preferences/language-preferences';
 import type { StorageBrowser } from '../services/storage/storage-browser';
 import { entryRefSchema } from '../storage/core/validation';
+import { registerCredentialsIpc } from './credentials';
 import { registerDownloadIpc } from './downloads';
 import { createTrustedIpc } from './helpers';
 import { registerSettingsIpc } from './settings';
@@ -70,6 +73,7 @@ export function registerIpcHandlers(
   }));
 
   registerSettingsIpc(ipc, services);
+  registerCredentialsIpc(ipc, services);
   registerDownloadIpc(ipc);
   registerTaskIpc(ipc, entryUrl, services);
 
@@ -100,9 +104,18 @@ export function registerIpcHandlers(
     (browser, _window, id, spaces) => browser.saveSpaces(id, spaces),
   );
   handleStorage(
-    channels.addConnection,
+    channels.getProviderSetupInfo,
     z.tuple([z.enum(storageProviders)]),
-    (browser, window, provider) => browser.addConnection(provider, window.webContents.id),
+    (browser, _window, provider) => browser.getProviderSetupInfo(provider),
+  );
+  handleStorage(
+    channels.addConnection,
+    z.tuple([z.enum(storageProviders), accountSetupSchema.optional()]),
+    (browser, window, provider, setup?: AccountSetupRequest) =>
+      browser.addConnection(provider, setup, window.webContents.id),
+  );
+  handleStorage(channels.removeConnection, z.tuple([z.uuid()]), (browser, _window, id) =>
+    browser.removeConnection(id),
   );
   handleStorage(channels.reauthorize, z.tuple([z.uuid()]), (browser, window, id) =>
     browser.reauthorize(id, window.webContents.id),

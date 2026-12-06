@@ -46,16 +46,24 @@ const options: readonly StorageTypeOption[] = [
 
 interface StorageTypePickerProps {
   disabled?: boolean;
+  providers?: readonly StorageProvider[] | undefined;
   onSelect: (option: StorageTypeOption) => void;
 }
 
-export function StorageTypePicker({ disabled = false, onSelect }: StorageTypePickerProps) {
+export function StorageTypePicker({
+  disabled = false,
+  providers,
+  onSelect,
+}: StorageTypePickerProps) {
   const { t } = useTranslation('storage');
+  const visibleOptions = providers
+    ? options.filter((option) => providers.includes(option.id))
+    : options;
 
   return (
     <div className={classes.picker}>
       {categories.map((category) => {
-        const items = options.filter((option) => option.category === category.id);
+        const items = visibleOptions.filter((option) => option.category === category.id);
         if (items.length === 0) return null;
         const titleId = `storage-type-category-${category.id}`;
         return (

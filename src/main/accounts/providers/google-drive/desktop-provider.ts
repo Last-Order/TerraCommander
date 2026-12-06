@@ -22,13 +22,19 @@ export function createDesktopGoogleDriveProvider(
       import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_SECRET,
     ),
   );
-  const tokens = new GoogleTokenProvider({ repository, credentials, gateway });
+  const tokens = new GoogleTokenProvider({
+    repository,
+    credentials,
+    gateway,
+    credentialProfiles: services.credentialProfiles,
+  });
   return new GoogleDriveAccountProvider({
     repository,
     tokens,
     gateway,
     grantWriter: new AccountGrantWriter({ repository, credentials, gateway }),
     authorization: new GoogleAuthorizationFlow(gateway, getLanguage),
+    credentialProfiles: services.credentialProfiles,
     logger: services.logger,
   });
 }

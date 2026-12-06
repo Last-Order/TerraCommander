@@ -5,6 +5,7 @@ import type { OperationContext } from '@main/common/operation-context';
 import type { GoogleAccountRepository } from './account-repository';
 import type { GoogleDriveCredentials } from './credentials';
 import type { GoogleAccountRecord, SavedCredentials } from './models';
+import type { GoogleClientConfiguration } from './oauth/client-configuration';
 import type { GoogleAuthorizationGrant, GoogleSdkGateway } from './oauth/google-sdk-gateway';
 
 interface GrantWriterOptions {
@@ -17,6 +18,8 @@ interface AccountCandidate {
   grant: GoogleAuthorizationGrant;
   existing: GoogleAccountRecord | undefined;
   reuseRefreshToken: boolean;
+  clientConfiguration?: GoogleClientConfiguration | undefined;
+  credentialProfileId?: string | undefined;
 }
 
 /** A candidate is published only after its API check, encryption, and atomic save succeed. */
@@ -24,9 +27,11 @@ export class AccountGrantWriter {
   constructor(private readonly options: GrantWriterOptions) {}
 
   async save(candidate: AccountCandidate, ctx: OperationContext): Promise<GoogleAccountRecord> {
-    const { grant, existing, reuseRefreshToken } = candidate;
-    const clientId = this.options.gateway.clientId;
+    const { grant, existing, reuseRefreshToken, clientConfiguration, credentialProfileId } =
+      candidate;
+    const clientId = clientConfiguration?.clientId ?? this.options.gateway.clientId;
     if (!clientId) throw new AccountError('ClientConfigurationInvalid');
+    const resolvedCredentialProfileId = credentialProfileId ?? existing?.credentialProfileId;
     const id = existing?.id ?? randomUUID();
     const credentialRef = existing?.credentialRef ?? randomUUID();
     let refreshToken = grant.refreshToken;
@@ -44,7 +49,9 @@ export class AccountGrantWriter {
     }
 
     const profile = await waitForAccountOperation(
-      this.options.gateway.check(grant.accessToken, ctx),
+      clientConfiguration
+        ? this.options.gateway.check(grant.accessToken, ctx, clientConfiguration)
+        : this.options.gateway.check(grant.accessToken, ctx),
       ctx.signal,
     );
     const credentials: SavedCredentials = {
@@ -56,7 +63,15 @@ export class AccountGrantWriter {
       refreshExpiresAt,
     };
     const encrypted = await this.options.credentials.encrypt(
-      { id, subject: grant.subject, oauthClientId: clientId, credentialRef },
+      {
+        id,
+        subject: grant.subject,
+        oauthClientId: clientId,
+        ...(resolvedCredentialProfileId
+          ? { credentialProfileId: resolvedCredentialProfileId }
+          : {}),
+        credentialRef,
+      },
       credentials,
       ctx,
     );
@@ -65,6 +80,7 @@ export class AccountGrantWriter {
       id,
       subject: credentials.subject,
       oauthClientId: clientId,
+      ...(resolvedCredentialProfileId ? { credentialProfileId: resolvedCredentialProfileId } : {}),
       credentialRef,
       email: profile.email ?? grant.email ?? existing?.email,
       displayName: profile.displayName ?? existing?.displayName,

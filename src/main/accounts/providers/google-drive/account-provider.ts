@@ -5,12 +5,17 @@ import { accountOperationScope, waitForAccountOperation } from '@main/accounts/c
 import type { AccountProvider } from '@main/accounts/core/ports';
 import type { StructuredLogger } from '@main/common/logger';
 import type { OperationContext } from '@main/common/operation-context';
+import type { CredentialProfileService } from '@main/credentials';
 import type { AccountCheck, AccountState, AccountSetupRequest } from '@shared/accounts';
 import type { GoogleAccountRepository } from './account-repository';
 import { GoogleDriveCredentialResolver } from './credential-resolver';
 import type { AccountGrantWriter } from './grant-writer';
 import { requireDriveScope, type GoogleAccountRecord } from './models';
 import type { GoogleAuthorizationFlow } from './oauth/authorization-flow';
+import {
+  resolveGoogleClientConfiguration,
+  type GoogleClientConfiguration,
+} from './oauth/client-configuration';
 import type { GoogleSdkGateway } from './oauth/google-sdk-gateway';
 import type { GoogleTokenProvider } from './token-provider';
 
@@ -18,7 +23,11 @@ const AUTHORIZATION_TIMEOUT_MS = 5 * 60_000;
 
 const browserSetupSchema = z.strictObject({
   method: z.literal('browser'),
-  data: z.strictObject({}).optional(),
+  data: z
+    .strictObject({
+      credentialProfileId: z.uuid().optional(),
+    })
+    .optional(),
 });
 
 interface GoogleAccountProviderOptions {
@@ -27,6 +36,7 @@ interface GoogleAccountProviderOptions {
   authorization: GoogleAuthorizationFlow;
   gateway: GoogleSdkGateway;
   tokens: GoogleTokenProvider;
+  credentialProfiles?: CredentialProfileService | undefined;
   logger: StructuredLogger;
 }
 
@@ -50,8 +60,8 @@ export class GoogleDriveAccountProvider implements AccountProvider {
   }
 
   async add(request: AccountSetupRequest, ctx: OperationContext): Promise<string> {
-    parseAccountData(browserSetupSchema, request, 'InvalidArgument');
-    return this.authorize(undefined, ctx);
+    const parsed = parseAccountData(browserSetupSchema, request, 'InvalidArgument');
+    return this.authorize(undefined, parsed.data?.credentialProfileId, ctx);
   }
 
   async updateAuthentication(
@@ -59,9 +69,14 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     request: AccountSetupRequest,
     ctx: OperationContext,
   ): Promise<void> {
-    parseAccountData(browserSetupSchema, request, 'InvalidArgument');
+    const parsed = parseAccountData(browserSetupSchema, request, 'InvalidArgument');
     this.assertOpen();
-    await this.authorize(this.options.repository.get(id), ctx);
+    const existing = this.options.repository.get(id);
+    await this.authorize(
+      existing,
+      parsed.data?.credentialProfileId ?? existing.credentialProfileId,
+      ctx,
+    );
   }
 
   getState(id: string): AccountState {
@@ -75,16 +90,28 @@ export class GoogleDriveAccountProvider implements AccountProvider {
 
   async verify(id: string, ctx: OperationContext): Promise<AccountCheck> {
     this.assertOpen();
-    this.options.repository.get(id);
+    const record = this.options.repository.get(id);
     const scope = accountOperationScope(ctx, this.accountSignal(id));
     try {
+      const clientConfiguration = record.credentialProfileId
+        ? await resolveGoogleClientConfiguration(
+            this.options.credentialProfiles,
+            record.credentialProfileId,
+            scope.context,
+          )
+        : undefined;
+      if (clientConfiguration && clientConfiguration.clientId !== record.oauthClientId) {
+        throw new AccountError('ClientConfigurationInvalid');
+      }
       // A stale access token may fail while its refresh grant is still valid. Only
       // the read-only probe is retried once, after obtaining a fresh access token.
       for (let attempt = 0; attempt < 2; attempt++) {
         const accessToken = await this.options.tokens.getAccessToken(id, scope.context);
         try {
           const profile = await waitForAccountOperation(
-            this.options.gateway.check(accessToken, scope.context),
+            clientConfiguration
+              ? this.options.gateway.check(accessToken, scope.context, clientConfiguration)
+              : this.options.gateway.check(accessToken, scope.context),
             scope.context.signal,
           );
           assertNotCancelled(scope.context.signal);
@@ -156,12 +183,15 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     await this.options.repository.flush();
   }
 
-  private async authorize(selected: GoogleAccountRecord | undefined, ctx: OperationContext) {
+  private async authorize(
+    selected: GoogleAccountRecord | undefined,
+    credentialProfileId: string | undefined,
+    ctx: OperationContext,
+  ) {
     this.assertOpen();
     assertNotCancelled(ctx.signal);
     if (this.activeAttempt) throw new AccountError('Busy');
-    const clientId = this.options.gateway.clientId;
-    if (!clientId || (selected && selected.oauthClientId !== clientId)) {
+    if (selected && selected.credentialProfileId !== credentialProfileId) {
       throw new AccountError('ClientConfigurationInvalid');
     }
 
@@ -183,13 +213,33 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     }
 
     try {
-      const grant = await this.options.authorization.authorize(scope.context, selected?.subject);
+      let clientConfiguration: GoogleClientConfiguration | undefined;
+      if (credentialProfileId) {
+        clientConfiguration = await resolveGoogleClientConfiguration(
+          this.options.credentialProfiles,
+          credentialProfileId,
+          scope.context,
+        );
+      }
+      const clientId = clientConfiguration?.clientId ?? this.options.gateway.clientId;
+      if (!clientId || (selected && selected.oauthClientId !== clientId)) {
+        throw new AccountError('ClientConfigurationInvalid');
+      }
+
+      const grant = await this.options.authorization.authorize(
+        scope.context,
+        selected?.subject,
+        clientConfiguration,
+      );
       assertNotCancelled(scope.context.signal);
       requireDriveScope(grant.grantedScopes);
       if (selected && grant.subject !== selected.subject) {
         throw new AccountError('IdentityMismatch');
       }
       const existing = selected ?? this.options.repository.findIdentity(grant.subject, clientId);
+      if (existing && existing.credentialProfileId !== credentialProfileId) {
+        throw new AccountError('IdentityMismatch');
+      }
       if (existing && !selected) {
         reuseRefreshToken =
           this.options.tokens.status(existing.id).authorization !== 'reauthorization-required';
@@ -198,7 +248,13 @@ export class GoogleDriveAccountProvider implements AccountProvider {
         releaseBlock = this.options.tokens.block(existing.id);
       }
       const record = await this.options.grantWriter.save(
-        { grant, existing, reuseRefreshToken },
+        {
+          grant,
+          existing,
+          reuseRefreshToken,
+          ...(clientConfiguration ? { clientConfiguration } : {}),
+          ...(credentialProfileId ? { credentialProfileId } : {}),
+        },
         scope.context,
       );
       releaseBlock?.();

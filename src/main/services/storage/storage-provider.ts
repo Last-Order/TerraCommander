@@ -1,5 +1,6 @@
 import type { AdapterFactory, OperationContext } from '@main/storage';
 import type { AccountSetupRequest, AccountSummary } from '@shared/accounts';
+import type { CredentialType } from '@shared/credentials';
 import type { ConnectionDefinition, Entry, EntryRef, Space, SpaceSemantics } from '@shared/storage';
 import type {
   StorageConnectionSummary,
@@ -40,6 +41,8 @@ export type StorageConnectionSource =
 export interface StorageProviderIntegration {
   readonly provider: StorageProvider;
   readonly authMode: StorageProviderAuthMode;
+  readonly credentialTypes?: readonly CredentialType[] | undefined;
+  readonly builtInClientDisplayId?: (() => string | undefined) | undefined;
   readonly connection: StorageConnectionSource;
   readonly spaceSemantics?: SpaceSemantics | undefined;
   createAdapterFactory(): AdapterFactory;

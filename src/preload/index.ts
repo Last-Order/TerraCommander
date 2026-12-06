@@ -14,11 +14,22 @@ const api: DesktopApi = {
     get: () => ipcRenderer.invoke(channels.getLanguage),
     set: (preference) => ipcRenderer.invoke(channels.setLanguage, preference),
   },
+  credentials: {
+    list: () => ipcRenderer.invoke(channels.listCredentials),
+    listTypes: () => ipcRenderer.invoke(channels.listCredentialTypes),
+    create: (request) => ipcRenderer.invoke(channels.createCredential, request),
+    update: (request) => ipcRenderer.invoke(channels.updateCredential, request),
+    remove: (id) => ipcRenderer.invoke(channels.removeCredential, id),
+    parseImport: (type, content) =>
+      ipcRenderer.invoke(channels.parseCredentialImport, type, content),
+  },
   storage: {
     listConnections: () => ipcRenderer.invoke(channels.listConnections),
     listSpaces: (id, refresh) => ipcRenderer.invoke(channels.listSpaces, id, refresh),
     saveSpaces: (id, spaces) => ipcRenderer.invoke(channels.saveSpaces, id, spaces),
-    addConnection: (provider) => ipcRenderer.invoke(channels.addConnection, provider),
+    getProviderSetupInfo: (provider) => ipcRenderer.invoke(channels.getProviderSetupInfo, provider),
+    addConnection: (provider, setup) => ipcRenderer.invoke(channels.addConnection, provider, setup),
+    removeConnection: (id) => ipcRenderer.invoke(channels.removeConnection, id),
     reauthorize: (id) => ipcRenderer.invoke(channels.reauthorize, id),
     cancelAuthorization: () => ipcRenderer.invoke(channels.cancelAuthorization),
     listDirectory: (parent, cursor) => ipcRenderer.invoke(channels.listDirectory, parent, cursor),

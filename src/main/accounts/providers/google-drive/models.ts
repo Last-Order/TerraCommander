@@ -14,6 +14,7 @@ const googleRecordSchema = z.strictObject({
   id: z.uuid(),
   subject: identifier,
   oauthClientId: identifier,
+  credentialProfileId: z.uuid().optional(),
   credentialRef: z.uuid(),
   email: z.string().max(1024).optional(),
   displayName: z.string().max(1024).optional(),
@@ -45,19 +46,32 @@ export function googleIdentityKey(subject: string, clientId: string): string {
 }
 
 export function googleCredentialBinding(
-  record: Pick<GoogleAccountRecord, 'id' | 'subject' | 'oauthClientId' | 'credentialRef'>,
+  record: Pick<
+    GoogleAccountRecord,
+    'id' | 'subject' | 'oauthClientId' | 'credentialProfileId' | 'credentialRef'
+  >,
 ): CredentialBinding {
   return {
     id: record.id,
     provider: 'google-drive',
     identityKey: googleIdentityKey(record.subject, record.oauthClientId),
-    configuration: { subject: record.subject, oauthClientId: record.oauthClientId },
+    configuration: {
+      subject: record.subject,
+      oauthClientId: record.oauthClientId,
+      ...(record.credentialProfileId ? { credentialProfileId: record.credentialProfileId } : {}),
+    },
     credentialRef: record.credentialRef,
   };
 }
 
 export function encodeGoogleAccount(record: GoogleAccountRecord): AccountRecord {
-  const { subject: _subject, oauthClientId: _client, grantedScopes, ...common } = record;
+  const {
+    subject: _subject,
+    oauthClientId: _client,
+    credentialProfileId: _credentialProfileId,
+    grantedScopes,
+    ...common
+  } = record;
   return {
     ...common,
     ...googleCredentialBinding(record),
@@ -68,7 +82,11 @@ export function encodeGoogleAccount(record: GoogleAccountRecord): AccountRecord 
 export function decodeGoogleAccount(record: AccountRecord): GoogleAccountRecord {
   if (record.provider !== 'google-drive') throw new AccountError('NotFound');
   const configuration = parseAccountData(
-    z.strictObject({ subject: identifier, oauthClientId: identifier }),
+    z.strictObject({
+      subject: identifier,
+      oauthClientId: identifier,
+      credentialProfileId: z.uuid().optional(),
+    }),
     record.configuration,
     'StoreInvalid',
   );

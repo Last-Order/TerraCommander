@@ -56,6 +56,12 @@ export class StorageSpaceCatalog {
     this.preferences.saveSpaces(id, integration.provider, selected);
   }
 
+  removeConnection(id: string): void {
+    this.discovered.delete(id);
+    this.spaceDiscovery.delete(id);
+    this.preferences.removeConnection(id);
+  }
+
   withBrowsableSpace<T>({ connectionId, spaceId }: EntryRef, run: () => Promise<T>): Promise<T> {
     return this.connections.withConnection(connectionId, (integration) => {
       if (!this.findSpace(connectionId, spaceId, integration)) {

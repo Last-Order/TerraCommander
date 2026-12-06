@@ -33,6 +33,7 @@ export function createLocalStorageProvider(): StorageProviderIntegration {
         name: { messageKey: 'thisPc' },
         detail: { messageKey: 'localFileSystem' },
         needsAuthorization: false,
+        removable: false,
         spaces,
       }),
     },

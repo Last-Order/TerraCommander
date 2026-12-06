@@ -1,9 +1,12 @@
+import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import type { Space } from '@shared/storage';
+import type { StorageConnectionSummary } from '@shared/storage-browser';
 import type { TaskMessage } from '@shared/tasks';
+import { CREDENTIALS_LIST_KEY } from '../credentials/credential-labels';
 import { TaskQueueDock } from '../tasks/TaskQueueDock';
 import { StorageSetupModal, type SetupIntent } from './connections/StorageSetupModal';
 import { StorageSidebar } from './connections/StorageSidebar';
@@ -13,6 +16,7 @@ import { DirectoryCache } from './directory/state/directory-cache';
 import { DirectoryEffectsStore } from './directory/state/directory-effects';
 import { createSelectionSummaryStore } from './directory/state/selection-summary';
 import { errorKey, resultOf } from './storage-client';
+import { formatStorageLabel } from './storage-labels';
 import { StorageWorkspaceContext } from './storage-workspace-context';
 import { StorageTaskClient } from './tasks/storage-task-client';
 import { presentStorageTask, presentStorageTaskGroup } from './tasks/storage-task-presenter';
@@ -22,7 +26,9 @@ import classes from './StorageWorkspace.module.css';
 const connectionsErrorNotification = 'storage-connections-error';
 
 export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const { t, i18n } = useTranslation('errors');
+  const { t, i18n } = useTranslation(['errors', 'storage', 'common']);
+  const { t: tStorage } = useTranslation('storage');
+  const { mutate: mutateGlobal } = useSWRConfig();
   const hasConnections = useRef(false);
   const { data, isLoading, isValidating, error, mutate } = useSWR(
     'storage/connections',
@@ -44,6 +50,10 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
     hasConnections.current = connections.length > 0;
   }, [connections.length]);
   const [dialog, setDialog] = useState<SetupIntent | null>(null);
+  const [removingConnection, setRemovingConnection] = useState<StorageConnectionSummary | null>(
+    null,
+  );
+  const [removingBusy, setRemovingBusy] = useState(false);
   const [location, setLocation] = useState<{ space: Space; generation: number } | null>(null);
   const [directoryCache] = useState(() => new DirectoryCache());
   const [directoryEffects] = useState(() => new DirectoryEffectsStore());
@@ -85,6 +95,34 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
     [i18n],
   );
 
+  const confirmRemoveConnection = useCallback(async () => {
+    if (!removingConnection) return;
+    setRemovingBusy(true);
+    try {
+      const target = removingConnection;
+      await resultOf(window.desktop.storage.removeConnection(target.id));
+      directoryCache.invalidateConnection(target.id);
+      setLocation((previous) => (previous?.space.connectionId === target.id ? null : previous));
+      setRemovingConnection(null);
+      void mutate();
+      void mutateGlobal(CREDENTIALS_LIST_KEY);
+      notifications.show({
+        color: 'teal',
+        message: t('storage:removeConnectionSuccess', {
+          name: formatStorageLabel(target.name, tStorage),
+        }),
+      });
+    } catch (failure) {
+      notifications.show({
+        id: connectionsErrorNotification,
+        color: 'red',
+        message: t(errorKey(failure)),
+      });
+    } finally {
+      setRemovingBusy(false);
+    }
+  }, [removingConnection, directoryCache, mutate, mutateGlobal, t, tStorage]);
+
   return (
     <StorageWorkspaceContext.Provider value={workspace}>
       <StorageTaskQueueContext.Provider value={queue}>
@@ -99,6 +137,7 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
             onAdd={() => setDialog({ kind: 'add' })}
             onManage={(connection) => setDialog({ kind: 'manage', connection })}
             onReauthorize={(connection) => setDialog({ kind: 'reauthorize', connection })}
+            onRemove={(connection) => setRemovingConnection(connection)}
             onOpen={(space) =>
               setLocation((previous) => ({ space, generation: (previous?.generation ?? 0) + 1 }))
             }
@@ -133,6 +172,41 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
                 directoryCache.invalidateConnection(id);
               }}
             />
+          )}
+          {removingConnection && (
+            <Modal
+              opened
+              onClose={() => {
+                if (!removingBusy) setRemovingConnection(null);
+              }}
+              title={t('storage:removeConnectionTitle')}
+              centered
+              closeButtonProps={{ 'aria-label': t('common:close') }}
+            >
+              <Stack gap="md">
+                <Text size="sm">
+                  {t('storage:removeConnectionConfirmation', {
+                    name: formatStorageLabel(removingConnection.name, tStorage),
+                  })}
+                </Text>
+                <Group justify="flex-end">
+                  <Button
+                    variant="default"
+                    disabled={removingBusy}
+                    onClick={() => setRemovingConnection(null)}
+                  >
+                    {t('common:cancel')}
+                  </Button>
+                  <Button
+                    color="red"
+                    loading={removingBusy}
+                    onClick={() => void confirmRemoveConnection()}
+                  >
+                    {t('storage:removeConnection')}
+                  </Button>
+                </Group>
+              </Stack>
+            </Modal>
           )}
         </div>
       </StorageTaskQueueContext.Provider>

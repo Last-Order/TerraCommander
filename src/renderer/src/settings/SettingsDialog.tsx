@@ -7,10 +7,11 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { ArrowDownUp, SlidersHorizontal } from 'lucide-react';
+import { ArrowDownUp, KeyRound, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { languagePreferences, type LanguagePreference } from '@shared/language';
+import { CredentialManagerSection } from '../credentials/CredentialManagerSection';
 import { resultOf } from '../storage/storage-client';
 import { DownloadSettingsSection } from './DownloadSettingsSection';
 import { TransferConcurrencySection } from './TransferConcurrencySection';
@@ -92,6 +93,14 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
           >
             {t('transfers')}
           </Tabs.Tab>
+          <Tabs.Tab
+            className={classes.category}
+            classNames={{ tabLabel: classes.categoryLabel }}
+            value="credentials"
+            leftSection={<KeyRound size={16} strokeWidth={1.5} aria-hidden="true" />}
+          >
+            {t('credentials')}
+          </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel className={classes.panel} value="general">
           <Stack gap="md">
@@ -128,6 +137,9 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
             <DownloadSettingsSection />
             <TransferConcurrencySection />
           </Stack>
+        </Tabs.Panel>
+        <Tabs.Panel className={classes.panel} value="credentials">
+          <CredentialManagerSection />
         </Tabs.Panel>
       </Tabs>
     </Modal>

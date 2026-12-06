@@ -359,9 +359,13 @@ it('returns the local connection summary from addConnection without persisting s
       name: { messageKey: 'thisPc' },
       detail: { messageKey: 'localFileSystem' },
       needsAuthorization: false,
+      removable: false,
       spaces: [],
     });
     expect(getAccounts).not.toHaveBeenCalled();
+    await expect(storage.browser.removeConnection(internalLocalConnectionId)).rejects.toMatchObject(
+      { code: 'Unsupported' },
+    );
 
     const [choice] = await storage.browser.listSpaces(internalLocalConnectionId);
     if (!choice) throw new Error('Expected a local space');

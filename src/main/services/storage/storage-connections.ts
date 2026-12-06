@@ -1,8 +1,12 @@
 import { AccountError } from '@main/accounts/core/errors';
 import { AdapterRegistry, StorageError, type StorageLogger } from '@main/storage';
-import type { AccountSummary } from '@shared/accounts';
+import type { AccountSetupRequest, AccountSummary } from '@shared/accounts';
 import type { ConnectionDefinition, Space } from '@shared/storage';
-import type { StorageConnectionSummary, StorageProvider } from '@shared/storage-browser';
+import type {
+  StorageConnectionSummary,
+  StorageProvider,
+  StorageProviderSetupInfo,
+} from '@shared/storage-browser';
 import type { AccountRuntime } from '../application-services';
 import type { StorageProviderIntegration } from './storage-provider';
 
@@ -76,9 +80,21 @@ export class StorageConnectionManager {
     return this.integrationForDefinition(definition);
   }
 
+  getProviderSetupInfo(provider: StorageProvider): StorageProviderSetupInfo {
+    const integration = this.providers.get(provider);
+    if (!integration) throw new AccountError('Unsupported');
+    const builtInClientDisplayId = integration.builtInClientDisplayId?.();
+    return {
+      provider,
+      credentialTypes: [...(integration.credentialTypes ?? [])],
+      ...(builtInClientDisplayId ? { builtInClientDisplayId } : {}),
+    };
+  }
+
   async addConnection(
     provider: StorageProvider,
     displayedSpaces: (id: string, integration: StorageProviderIntegration) => Space[],
+    setup?: AccountSetupRequest,
     owner?: number,
   ): Promise<StorageConnectionSummary> {
     const integration = this.providers.get(provider);
@@ -90,12 +106,29 @@ export class StorageConnectionManager {
     }
     return this.runAuthorization(owner, async (signal) => {
       const { accounts } = await this.getAccounts(signal);
-      const account = await accounts.add(integration.provider, source.defaultAuthentication, {
-        signal,
-      });
+      const account = await accounts.add(
+        integration.provider,
+        setup ?? source.defaultAuthentication,
+        {
+          signal,
+        },
+      );
       this.authorizationRequired.delete(account.id);
       return source.summarize(account, displayedSpaces(account.id, integration), false);
     });
+  }
+
+  async removeConnection(id: string): Promise<void> {
+    if (this.builtIns.has(id)) throw new AccountError('Unsupported');
+    const { accounts } = await this.getAccounts();
+    this.connections.delete(id);
+    try {
+      await this.registry.disconnect(id);
+    } catch (error) {
+      if (!(error instanceof StorageError) || error.code !== 'NotFound') throw error;
+    }
+    await accounts.remove(id);
+    this.authorizationRequired.delete(id);
   }
 
   async reauthorize(id: string, owner?: number): Promise<void> {

@@ -26,6 +26,8 @@ Providers own versioned private metadata and credential payloads. Metadata store
 
 The [credential store](../src/main/accounts/persistence/credential-store.ts) encrypts private payloads using an OS-backed cipher. The encrypted envelope binds a payload to its provider, account, remote identity, credential reference, and immutable connection fingerprint. Copying ciphertext to another account or connection must fail validation. Plaintext credentials must never enter the snapshot.
 
+Reusable user-managed credentials (such as OAuth desktop clients or future protocol keys) live in [credential profiles](../src/main/credentials/credential-profile-service.ts), encrypted with the same OS-backed cipher and bound to their nonsecret attributes. Accounts reference a profile through their immutable connection configuration; deletion and edits to immutable identity fields are blocked while any account references the profile, and secret values never cross IPC.
+
 Providers validate decrypted payloads and handle required re-encryption through the shared repository. Encryption failure must not cause a plaintext fallback or automatic deletion of the saved account.
 
 The manager projects backend connection definitions for storage use. The [credential resolver](../src/main/accounts/core/account-credential-resolver.ts) loads the required provider and returns its backend authorization handle. The consuming adapter validates that handle against its connection. Common infrastructure must not assume every handle is an OAuth access token. Account failures are translated into storage-domain failures at this boundary.

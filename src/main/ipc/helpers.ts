@@ -2,6 +2,7 @@ import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import type { BrowserResult } from '@shared/storage-browser';
 import { AccountError } from '../accounts/core/errors';
+import { CredentialProfileError } from '../credentials';
 import { isTrustedRenderer } from '../security';
 import { DownloadPreferenceError } from '../services/preferences/download-preferences';
 import { normalizeStorageError } from '../storage/core/errors';
@@ -49,7 +50,9 @@ export function createTrustedIpc(
         return {
           ok: false,
           code:
-            error instanceof AccountError || error instanceof DownloadPreferenceError
+            error instanceof AccountError ||
+            error instanceof CredentialProfileError ||
+            error instanceof DownloadPreferenceError
               ? error.code
               : normalizeStorageError(error).code,
         };

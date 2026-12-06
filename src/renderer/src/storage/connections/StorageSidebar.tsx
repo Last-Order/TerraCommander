@@ -1,13 +1,15 @@
-import { ActionIcon, Button, Skeleton } from '@mantine/core';
+import { ActionIcon, Button, Menu, Skeleton } from '@mantine/core';
 import {
   ChevronDown,
   Cloud,
+  Ellipsis,
   HardDrive,
   Monitor,
   Plus,
   RefreshCw,
   Settings,
   SlidersHorizontal,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -32,6 +34,7 @@ interface SidebarProps {
   onAdd: () => void;
   onManage: (connection: StorageConnectionSummary) => void;
   onReauthorize: (connection: StorageConnectionSummary) => void;
+  onRemove: (connection: StorageConnectionSummary) => void;
   onOpen: (space: Space) => void;
 }
 
@@ -45,6 +48,7 @@ export function StorageSidebar({
   onAdd,
   onManage,
   onReauthorize,
+  onRemove,
   onOpen,
 }: SidebarProps) {
   const { t, i18n } = useTranslation(['storage', 'common', 'settings']);
@@ -94,6 +98,7 @@ export function StorageSidebar({
             activeSpace={activeSpace}
             onManage={onManage}
             onReauthorize={onReauthorize}
+            onRemove={onRemove}
             onOpen={onOpen}
           />
         ))}
@@ -121,10 +126,18 @@ interface GroupProps {
   activeSpace: Space | null;
   onManage: SidebarProps['onManage'];
   onReauthorize: SidebarProps['onReauthorize'];
+  onRemove: SidebarProps['onRemove'];
   onOpen: SidebarProps['onOpen'];
 }
 
-function ConnectionGroup({ connection, activeSpace, onManage, onReauthorize, onOpen }: GroupProps) {
+function ConnectionGroup({
+  connection,
+  activeSpace,
+  onManage,
+  onReauthorize,
+  onRemove,
+  onOpen,
+}: GroupProps) {
   const { t } = useTranslation('storage');
   const [expanded, setExpanded] = useState(true);
   const spaceListId = useId();
@@ -149,7 +162,7 @@ function ConnectionGroup({ connection, activeSpace, onManage, onReauthorize, onO
             {detail && <small title={detail}>{detail}</small>}
           </span>
         </button>
-        {connection.needsAuthorization ? (
+        {connection.needsAuthorization && (
           <ActionIcon
             size={26}
             variant="subtle"
@@ -161,6 +174,46 @@ function ConnectionGroup({ connection, activeSpace, onManage, onReauthorize, onO
           >
             <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" />
           </ActionIcon>
+        )}
+        {connection.removable ? (
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <ActionIcon
+                size={26}
+                className={classes.connectionAction}
+                variant="subtle"
+                color="gray"
+                aria-label={t('connectionActions', { name })}
+                title={t('moreActions')}
+              >
+                <Ellipsis size={14} strokeWidth={1.5} aria-hidden="true" />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {!connection.needsAuthorization && (
+                <Menu.Item
+                  leftSection={<SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />}
+                  onClick={() => onManage(connection)}
+                >
+                  {t('manageSpaces')}
+                </Menu.Item>
+              )}
+              <Menu.Item
+                leftSection={<RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => onReauthorize(connection)}
+              >
+                {t('reauthorize')}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item
+                color="red"
+                leftSection={<Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => onRemove(connection)}
+              >
+                {t('removeConnection')}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         ) : (
           <ActionIcon
             size={26}
