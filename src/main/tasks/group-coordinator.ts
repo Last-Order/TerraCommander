@@ -1,4 +1,4 @@
-import { isFinishedGroup, isFinishedTask } from '@shared/task-selectors';
+import { isFinishedGroup } from '@shared/task-selectors';
 import {
   mergeResourceLocks,
   normalizeResourceLocks,
@@ -6,9 +6,8 @@ import {
   type TaskConflictLedger,
 } from './conflict-ledger';
 import { TaskGroupPreparations } from './group-preparations';
-import { summarizeGroup } from './group-summary';
+import { buildGroup, createEmptyGroupSummary } from './group-summary';
 import type {
-  QueueTask,
   TaskDefinitions,
   TaskFailure,
   TaskGroup,
@@ -18,8 +17,10 @@ import type {
   TaskGroupPreparation,
   TaskGroupRequest,
   TaskGroupState,
+  TaskGroupSummary,
   TaskMembership,
   TaskRequest,
+  TaskStatus,
 } from './types';
 
 interface GroupRecord<Definitions extends TaskDefinitions> {
@@ -30,6 +31,15 @@ interface GroupRecord<Definitions extends TaskDefinitions> {
   preparation: TaskGroupPreparation;
   members: Set<string>;
   locks: ResourceLocks;
+  summary: TaskGroupSummary;
+  dirty: boolean;
+}
+
+export interface GroupSyncResult<Groups extends TaskGroupDefinitions> {
+  groups: readonly TaskGroup<Groups>[];
+  changed: boolean;
+  finalizeCandidates: number[];
+  settleCandidates: number[];
 }
 
 interface GroupCoordinatorDeps<
@@ -38,9 +48,10 @@ interface GroupCoordinatorDeps<
 > {
   conflicts: TaskConflictLedger;
   nextId(): number;
-  getTasks(): readonly QueueTask<Definitions>[];
   getGroups(): readonly TaskGroup<Groups>[];
-  setGroups(groups: readonly TaskGroup<Groups>[]): void;
+  addGroup(group: TaskGroup<Groups>): void;
+  requestSync(): void;
+  batch<T>(run: () => T): T;
   subscribe(listener: () => void): () => void;
   enqueue(
     request: TaskRequest<Definitions>,
@@ -94,6 +105,7 @@ export class TaskGroupCoordinator<
       status: hooks.prepare ? 'queued' : 'completed',
       issues: [],
     };
+    const summary = createEmptyGroupSummary();
     this.records.set(id, {
       closed: false,
       finalized: false,
@@ -102,10 +114,14 @@ export class TaskGroupCoordinator<
       preparation,
       members: new Set(),
       locks: mergedLocks,
+      summary,
+      dirty: false,
     });
-    const group = summarizeGroup(id, request, [], false, 'active', preparation);
-    this.deps.setGroups([...this.deps.getGroups(), group]);
-    if (hooks.prepare) this.preparations.enqueue((signal) => this.prepareGroup(id, signal));
+    const group = buildGroup(id, request, summary, false, 'active', preparation);
+    this.deps.batch(() => {
+      this.deps.addGroup(group);
+      if (hooks.prepare) this.preparations.enqueue((signal) => this.prepareGroup(id, signal));
+    });
     return id;
   }
 
@@ -113,7 +129,8 @@ export class TaskGroupCoordinator<
     const record = this.records.get(id);
     if (!record) return;
     record.closed = true;
-    this.sync();
+    record.dirty = true;
+    this.deps.requestSync();
   }
 
   hasMember(groupId: number, memberKey: string): boolean {
@@ -124,10 +141,36 @@ export class TaskGroupCoordinator<
     if (memberKey) this.records.get(groupId)?.members.add(memberKey);
   }
 
+  onTaskAdded(groupId: number, status: TaskStatus): void {
+    const record = this.records.get(groupId);
+    if (!record) return;
+    record.summary.total += 1;
+    record.summary[status] += 1;
+    record.dirty = true;
+  }
+
+  onTaskStatusChanged(groupId: number, previous: TaskStatus, next: TaskStatus): void {
+    if (previous === next) return;
+    const record = this.records.get(groupId);
+    if (!record) return;
+    record.summary[previous] -= 1;
+    record.summary[next] += 1;
+    record.dirty = true;
+  }
+
+  hasUnsettledGroups(): boolean {
+    for (const record of this.records.values()) {
+      if (record.phase !== 'settled') return true;
+    }
+    return false;
+  }
+
   waitForCapacity(groupId: number, signal: AbortSignal, limit = 64): Promise<void> {
-    const available = () =>
-      this.deps.getTasks().filter((task) => task.groupId === groupId && !isFinishedTask(task))
-        .length < limit;
+    const available = () => {
+      const record = this.records.get(groupId);
+      if (!record) return true;
+      return record.summary.queued + record.summary.running + record.summary.paused < limit;
+    };
     if (signal.aborted) return Promise.reject(new Error('Task cancelled'));
     if (available()) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -164,11 +207,11 @@ export class TaskGroupCoordinator<
   reopenForRetry(groupId: number | undefined): void {
     if (groupId === undefined) return;
     const record = this.records.get(groupId);
-    const group = this.deps.getGroups().find((item) => item.id === groupId);
-    if (!record || !group) return;
+    if (!record) return;
     record.phase = 'active';
     record.finalized = false;
-    this.deps.conflicts.reserveGroup(group.id, record.locks);
+    record.dirty = true;
+    this.deps.conflicts.reserveGroup(groupId, record.locks);
   }
 
   hasReleaseHook(groupId: number): boolean {
@@ -191,51 +234,54 @@ export class TaskGroupCoordinator<
     return { finishedGroupIds };
   }
 
-  sync(): void {
-    const tasksByGroup = this.deps.getTasks();
+  computeSync(): GroupSyncResult<Groups> {
+    const currentGroups = this.deps.getGroups();
     const finalizeCandidates: number[] = [];
-    const settle: number[] = [];
-    const groups = this.deps.getGroups().map((previous) => {
-      const record = this.records.get(previous.id)!;
-      const tasks = tasksByGroup.filter((task) => task.groupId === previous.id);
-      let group = summarizeGroup(
+    const settleCandidates: number[] = [];
+    let changed = false;
+    const nextGroups = currentGroups.map((previous) => {
+      const record = this.records.get(previous.id);
+      if (!record || !record.dirty) return previous;
+      record.dirty = false;
+      changed = true;
+      let group = buildGroup(
         previous.id,
         previous.request,
-        tasks,
+        record.summary,
         record.closed,
         record.phase,
         record.preparation,
       );
-      if (record.phase === 'active' && group.sealed && tasks.every(isFinishedTask)) {
+      const allFinished =
+        record.summary.queued === 0 && record.summary.running === 0 && record.summary.paused === 0;
+      if (record.phase === 'active' && group.sealed && allFinished) {
         if (!record.finalized && record.hooks.finalize) {
           record.finalized = true;
           finalizeCandidates.push(group.id);
         } else {
           record.phase = 'settling';
-          group = summarizeGroup(
+          group = buildGroup(
             previous.id,
             previous.request,
-            tasks,
+            record.summary,
             record.closed,
             'settling',
             record.preparation,
           );
-          settle.push(group.id);
+          settleCandidates.push(group.id);
         }
       }
       return group;
     });
-    this.deps.setGroups(groups);
-    for (const id of finalizeCandidates) {
-      this.runFinalize(id);
-    }
-    for (const id of settle) {
-      const pending = this.settleGroup(id).finally(() => this.settlements.delete(id));
-      this.settlements.set(id, pending);
-    }
+    return {
+      groups: changed ? nextGroups : currentGroups,
+      changed,
+      finalizeCandidates,
+      settleCandidates,
+    };
   }
 
-  private runFinalize(id: number): void {
+  runFinalize(id: number): void {
     const record = this.records.get(id);
     if (!record || !record.hooks.finalize) return;
     let enqueued = false;
@@ -256,8 +302,14 @@ export class TaskGroupCoordinator<
       console.error('Task group finalize hook failed.', { groupId: id });
     }
     if (!enqueued) {
-      this.sync();
+      record.dirty = true;
+      this.deps.requestSync();
     }
+  }
+
+  startSettle(id: number): void {
+    const pending = this.settleGroup(id).finally(() => this.settlements.delete(id));
+    this.settlements.set(id, pending);
   }
 
   disposePreparations(): Promise<void> {
@@ -278,7 +330,8 @@ export class TaskGroupCoordinator<
     if (!record) return;
     const active = () => !signal.aborted && record.preparation.status === 'running';
     record.preparation = { status: signal.aborted ? 'cancelled' : 'running', issues: [] };
-    this.sync();
+    record.dirty = true;
+    this.deps.requestSync();
     try {
       if (!signal.aborted) {
         await record.hooks.prepare?.({
@@ -297,7 +350,8 @@ export class TaskGroupCoordinator<
               ...record.preparation,
               issues: [...record.preparation.issues, issue],
             };
-            this.sync();
+            record.dirty = true;
+            this.deps.requestSync();
           },
         });
       }
@@ -320,7 +374,8 @@ export class TaskGroupCoordinator<
       }
     } finally {
       record.closed = true;
-      this.sync();
+      record.dirty = true;
+      this.deps.requestSync();
     }
   }
 
@@ -329,7 +384,8 @@ export class TaskGroupCoordinator<
     if (!record) return;
     if (record.hooks.onSettled) await this.deps.invokeHook(id, () => record.hooks.onSettled?.());
     record.phase = 'settled';
+    record.dirty = true;
     this.deps.conflicts.releaseGroup(id);
-    this.sync();
+    this.deps.requestSync();
   }
 }

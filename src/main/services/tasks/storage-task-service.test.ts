@@ -221,8 +221,8 @@ it('executes create-directory tasks, prevents concurrent name conflicts, and map
   await vi.waitFor(() => expect(service.getSnapshot().tasks[0]?.status).toBe('completed'));
   expect(createDirectory).toHaveBeenCalledWith({ parent, name: 'Projects' });
   expect(events).toContainEqual({
-    type: 'directory-changed',
-    change: { kind: 'added', parent, entry: created },
+    type: 'directory-changes',
+    changes: [{ kind: 'added', parent, entry: created }],
   });
 
   createDirectory.mockRejectedValueOnce(new StorageError('InvalidArgument'));
@@ -259,13 +259,15 @@ it('executes rename and delete tasks, projects directory changes, and maps valid
   await vi.waitFor(() => expect(service.getSnapshot().tasks[0]?.status).toBe('completed'));
   expect(renameEntry).toHaveBeenCalledWith(fileEntry.ref, 'final.txt');
   expect(events).toContainEqual({
-    type: 'directory-changed',
-    change: {
-      kind: 'renamed',
-      parent,
-      previous: fileEntry.ref,
-      entry: { ...fileEntry, name: 'final.txt' },
-    },
+    type: 'directory-changes',
+    changes: [
+      {
+        kind: 'renamed',
+        parent,
+        previous: fileEntry.ref,
+        entry: { ...fileEntry, name: 'final.txt' },
+      },
+    ],
   });
 
   renameEntry.mockRejectedValueOnce(new StorageError('InvalidArgument'));
@@ -330,14 +332,11 @@ it('creates a delete task group for multiple entries including folders and rejec
   );
   expect(deleteEntry).toHaveBeenCalledWith(fileEntry.ref);
   expect(deleteEntry).toHaveBeenCalledWith(folderToDelete.ref);
-  expect(events).toContainEqual({
-    type: 'directory-changed',
-    change: { kind: 'removed', parent, ref: fileEntry.ref },
-  });
-  expect(events).toContainEqual({
-    type: 'directory-changed',
-    change: { kind: 'removed', parent, ref: folderToDelete.ref },
-  });
+  const directoryChanges = events.flatMap((event) =>
+    event.type === 'directory-changes' ? event.changes : [],
+  );
+  expect(directoryChanges).toContainEqual({ kind: 'removed', parent, ref: fileEntry.ref });
+  expect(directoryChanges).toContainEqual({ kind: 'removed', parent, ref: folderToDelete.ref });
 
   await service.dispose();
 });
@@ -423,8 +422,8 @@ it('handles single-file transfer overwrite confirmation with reservation lock ha
   await service.retry(service.getSnapshot().tasks[0]!.id);
   await vi.waitFor(() => expect(service.getSnapshot().tasks[0]?.status).toBe('completed'));
   expect(events).toContainEqual({
-    type: 'directory-changed',
-    change: { kind: 'added', parent: targetParent, entry: committedTargetEntry },
+    type: 'directory-changes',
+    changes: [{ kind: 'added', parent: targetParent, entry: committedTargetEntry }],
   });
 
   await service.dispose();
@@ -1068,5 +1067,55 @@ it('runs sibling transfers concurrently under shared ancestor locks while blocki
     }),
   ).toBe(true);
   await vi.waitFor(() => expect(service.getSnapshot().tasks[2]?.status).toBe('completed'));
+  await service.dispose();
+});
+
+it('batches large native move plans and coalesces snapshots and directory changes without dropping events', async () => {
+  const { service, moveWithin, events } = setup();
+  const sourceDir: EntryRef = { connectionId, spaceId: 'drive', locator: 'source' };
+  const destDir: EntryRef = { connectionId, spaceId: 'drive', locator: 'dest' };
+  const count = 120;
+  const entries: Entry[] = Array.from({ length: count }, (_, index) => ({
+    ref: { ...sourceDir, locator: `file-${index}` },
+    name: `file-${index}.txt`,
+    kind: 'file',
+    capabilities: { moveWithin: { support: 'supported' } },
+  }));
+  moveWithin.mockImplementation(async () => ({
+    ...entries[0]!,
+    ref: { ...destDir, locator: 'moved' },
+  }));
+
+  const response = await service.pasteEntries(1, {
+    mode: 'cut',
+    sourceParent: sourceDir,
+    sourceDirectoryPath: '/source',
+    entries,
+    targetParent: destDir,
+    targetDirectoryPath: '/dest',
+  });
+  expect(response).toEqual({ status: 'started' });
+
+  await vi.waitFor(() =>
+    expect(service.getSnapshot().groups[0]?.state).toEqual({
+      phase: 'settled',
+      outcome: 'completed',
+    }),
+  );
+
+  const snapshotEvents = events.filter((event) => event.type === 'snapshot');
+  const changeBatches = events.filter((event) => event.type === 'directory-changes');
+  const allChanges = changeBatches.flatMap((event) => event.changes);
+
+  // Leading + trailing (and at most a handful of throttled ticks), far fewer than 4 * count.
+  expect(snapshotEvents.length).toBeLessThan(20);
+  expect(changeBatches.length).toBeLessThan(20);
+  expect(allChanges).toHaveLength(count * 2);
+  expect(service.getSnapshot().groups[0]?.summary).toMatchObject({
+    total: count,
+    completed: count,
+    failed: 0,
+  });
+
   await service.dispose();
 });

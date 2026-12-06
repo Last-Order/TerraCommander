@@ -167,8 +167,10 @@ export class StorageTaskClient implements TaskQueueViewClient<
       case 'task-progress':
         this.applyTaskProgress(event.taskId, event.progress);
         return;
-      case 'directory-changed':
-        this.applyDirectoryChange(event.change);
+      case 'directory-changes':
+        // TODO: Add batch apply support to DirectoryCache and useDirectoryListing
+        // to avoid cloning the full directory entries Map once per change in large directories.
+        for (const change of event.changes) this.applyDirectoryChange(change);
         return;
       case 'auth-required':
         this.onAuthRequired();

@@ -11,6 +11,7 @@ import type {
   TaskDefinitions,
   TaskExecutionOutcome,
   TaskFailure,
+  TaskGroup,
   TaskGroupDefinitions,
   TaskGroupHooks,
   TaskGroupOptions,
@@ -31,6 +32,11 @@ type StoreListener<Definitions extends TaskDefinitions, Groups extends TaskGroup
   previous: TaskQueueSnapshot<Definitions, Groups>,
   change: TaskQueueChange,
 ) => void;
+
+interface CategoryQueue {
+  ids: number[];
+  head: number;
+}
 
 /** Domain-neutral priority queue with bounded category concurrency and cooperative cancellation. */
 export class TaskQueue<
@@ -53,13 +59,20 @@ export class TaskQueue<
   private nextId = 0;
   private nextReservation = 0;
   private draining = false;
+  private activeTaskCount = 0;
+  private batchDepth = 0;
+  private batchStartState: TaskQueueSnapshot<Definitions, Groups> | undefined;
+  private batchDirty = false;
+  private batchNeedsSync = false;
+  private batchNeedsDrain = false;
+  private batchChange: TaskQueueChange | undefined;
   private readonly concurrencyLimits: Record<Category, number>;
   private readonly running: Record<string, number> = {};
+  private readonly queuedByCategory = new Map<Category, CategoryQueue>();
+  private readonly taskIndexById = new Map<number, number>();
   private readonly conflicts = new TaskConflictLedger();
   private readonly taskLocks = new Map<number, ResourceLocks>();
   private readonly executions = new Map<number, symbol>();
-  private readonly order = new Map<number, number>();
-  private nextOrder = 0;
   private readonly controllers = new Map<number, AbortController>();
   private readonly retrying = new Set<number>();
   private readonly retryRuns = new Map<number, Promise<void>>();
@@ -73,18 +86,47 @@ export class TaskQueue<
     options: TaskQueueOptions<Category>,
   ) {
     this.concurrencyLimits = { ...options.concurrencyLimits };
-    for (const category of Object.keys(options.concurrencyLimits)) this.running[category] = 0;
+    for (const category of Object.keys(options.concurrencyLimits) as Category[]) {
+      this.running[category] = 0;
+      this.queuedByCategory.set(category, { ids: [], head: 0 });
+    }
     this.groupCoordinator = new TaskGroupCoordinator({
       conflicts: this.conflicts,
       nextId: () => ++this.nextId,
-      getTasks: () => this.state.tasks,
       getGroups: () => this.state.groups,
-      setGroups: (groups) => this.setState({ groups }),
+      addGroup: (group) => this.addGroup(group),
+      requestSync: () => this.requestSync(),
+      batch: (run) => this.batch(run),
       subscribe: (listener) => this.store.subscribe(listener),
       enqueue: (request, membership) => this.enqueueInternal(request, membership),
       invokeHook: (id, hook) => this.invokeHook(id, hook),
       isDisposed: () => this.disposed,
     });
+  }
+
+  isIdle(): boolean {
+    return this.activeTaskCount === 0 && !this.groupCoordinator.hasUnsettledGroups();
+  }
+
+  /** Coalesces multiple mutations into a single sync, drain, and subscriber notification. */
+  batch<T>(run: () => T): T {
+    const outermost = this.batchDepth === 0;
+    if (outermost) {
+      this.batchStartState = this.state;
+      this.batchDirty = false;
+      this.batchNeedsSync = false;
+      this.batchNeedsDrain = false;
+      this.batchChange = undefined;
+    }
+    this.batchDepth += 1;
+    try {
+      return run();
+    } finally {
+      this.batchDepth -= 1;
+      if (outermost) {
+        this.flushBatch();
+      }
+    }
   }
 
   /** Reserves resource locks before confirmation; atomically transfer via enqueue/createGroup or release. */
@@ -127,30 +169,70 @@ export class TaskQueue<
     return this.enqueueInternal(request, membership);
   }
 
+  enqueueBatch<Type extends TaskType<Definitions>>(
+    requests: readonly TaskRequest<Definitions, Type>[],
+    membership: Pick<TaskMembership, 'groupId'> = {},
+  ): number {
+    if (this.disposed || requests.length === 0) return 0;
+    return this.batch(() => {
+      if (!this.canAdmitIntoGroup(membership.groupId)) return 0;
+      const added: QueueTask<Definitions, Type>[] = [];
+      let nextIndex = this.state.tasks.length;
+      for (const request of requests) {
+        const task = this.admitTask(request, membership, nextIndex);
+        if (!task) continue;
+        nextIndex += 1;
+        added.push(task);
+      }
+      if (added.length > 0) {
+        this.applyStatePatch({ tasks: [...this.state.tasks, ...added] });
+        if (membership.groupId !== undefined) this.batchNeedsSync = true;
+        this.batchNeedsDrain = true;
+      }
+      return added.length;
+    });
+  }
+
   private enqueueInternal<Type extends TaskType<Definitions>>(
     request: TaskRequest<Definitions, Type>,
     membership: TaskMembership & { allowSealed?: boolean } = {},
   ): boolean {
     if (this.disposed) return false;
-    const group =
-      membership.groupId === undefined
-        ? undefined
-        : this.state.groups.find((item) => item.id === membership.groupId);
-    if (membership.groupId !== undefined && (!group || (group.sealed && !membership.allowSealed))) {
-      return false;
-    }
+    return this.batch(() => {
+      if (!this.canAdmitIntoGroup(membership.groupId, membership.allowSealed)) return false;
+      const task = this.admitTask(request, membership, this.state.tasks.length);
+      if (!task) return false;
+      this.applyStatePatch({ tasks: [...this.state.tasks, task] });
+      if (membership.groupId !== undefined) this.batchNeedsSync = true;
+      this.batchNeedsDrain = true;
+      return true;
+    });
+  }
+
+  private canAdmitIntoGroup(groupId: number | undefined, allowSealed = false): boolean {
+    if (groupId === undefined) return true;
+    const group = this.state.groups.find((item) => item.id === groupId);
+    return group !== undefined && (!group.sealed || allowSealed);
+  }
+
+  private admitTask<Type extends TaskType<Definitions>>(
+    request: TaskRequest<Definitions, Type>,
+    membership: TaskMembership,
+    index: number,
+  ): QueueTask<Definitions, Type> | undefined {
     if (
       membership.memberKey &&
       membership.groupId !== undefined &&
       this.groupCoordinator.hasMember(membership.groupId, membership.memberKey)
-    )
-      return false;
+    ) {
+      return undefined;
+    }
     const keys =
       request.resources ?? this.handlers[request.type].conflictKeys?.(request.input) ?? [];
     const pendingLocks = membership.reservationId
       ? this.conflicts.getPendingLocks(membership.reservationId)
       : undefined;
-    if (membership.reservationId && !pendingLocks) return false;
+    if (membership.reservationId && !pendingLocks) return undefined;
     const mergedLocks = pendingLocks
       ? mergeResourceLocks(pendingLocks, keys)
       : normalizeResourceLocks(keys);
@@ -160,7 +242,7 @@ export class TaskQueue<
         ignoreReservation: membership.reservationId,
       })
     ) {
-      return false;
+      return undefined;
     }
 
     const taskId = ++this.nextId;
@@ -173,7 +255,7 @@ export class TaskQueue<
           membership.groupId,
         )
       ) {
-        return false;
+        return undefined;
       }
     } else {
       this.conflicts.reserveTask(taskId, mergedLocks);
@@ -187,32 +269,37 @@ export class TaskQueue<
       ...(membership.memberKey !== undefined ? { memberKey: membership.memberKey } : {}),
     };
     this.taskLocks.set(task.id, mergedLocks);
+    this.taskIndexById.set(task.id, index);
+    this.activeTaskCount += 1;
     if (membership.groupId !== undefined) {
       this.groupCoordinator.registerMember(membership.groupId, membership.memberKey);
+      this.groupCoordinator.onTaskAdded(membership.groupId, 'queued');
     }
-    this.order.set(task.id, ++this.nextOrder);
-    this.setState(({ tasks }) => ({ tasks: [...tasks, task] }));
-    this.groupCoordinator.sync();
-    this.drain();
-    return true;
+    this.pushQueued(task.request.type, task.id);
+    return task;
   }
 
   clearFinished(): void {
-    const { finishedGroupIds } = this.groupCoordinator.clearFinished();
-    const removable = (task: QueueTask<Definitions>) =>
-      isFinishedTask(task) && (task.groupId === undefined || finishedGroupIds.has(task.groupId));
-    for (const task of this.state.tasks) {
-      if (!removable(task)) continue;
-      this.taskLocks.delete(task.id);
-      if (task.groupId !== undefined) continue;
-      void this.handlers[task.request.type].release?.(task.request.input).catch(() => {
-        console.error('Task resource release failed.', { taskId: task.id });
-      });
-    }
-    this.setState(({ tasks, groups }) => ({
-      tasks: tasks.filter((task) => !removable(task)),
-      groups: groups.filter((group) => !finishedGroupIds.has(group.id)),
-    }));
+    this.batch(() => {
+      const { finishedGroupIds } = this.groupCoordinator.clearFinished();
+      const removable = (task: QueueTask<Definitions>) =>
+        isFinishedTask(task) && (task.groupId === undefined || finishedGroupIds.has(task.groupId));
+      for (const task of this.state.tasks) {
+        if (!removable(task)) continue;
+        this.taskLocks.delete(task.id);
+        if (task.groupId !== undefined) continue;
+        void this.handlers[task.request.type].release?.(task.request.input).catch(() => {
+          console.error('Task resource release failed.', { taskId: task.id });
+        });
+      }
+      const nextTasks = this.state.tasks.filter((task) => !removable(task));
+      const nextGroups = this.state.groups.filter((group) => !finishedGroupIds.has(group.id));
+      this.taskIndexById.clear();
+      for (let index = 0; index < nextTasks.length; index += 1) {
+        this.taskIndexById.set(nextTasks[index]!.id, index);
+      }
+      this.applyStatePatch({ tasks: nextTasks, groups: nextGroups });
+    });
   }
 
   canRetry(task: QueueTask<Definitions>): boolean {
@@ -235,7 +322,7 @@ export class TaskQueue<
   }
 
   private async executeRetry(id: number): Promise<void> {
-    const task = this.state.tasks.find((candidate) => candidate.id === id);
+    const task = this.findTask(id);
     if (!task || !this.canRetry(task)) return;
     const handler = this.handlers[task.request.type];
     const keys =
@@ -246,11 +333,13 @@ export class TaskQueue<
     const extraConflicts = this.groupCoordinator.extraRetryConflicts(task.groupId);
     const combined = mergeResourceLocks(keys, extraConflicts);
     if (this.conflicts.hasConflicts(combined, { ownGroup: task.groupId })) return;
-    this.groupCoordinator.reopenForRetry(task.groupId);
-    this.conflicts.reserveTask(id, keys);
-    this.order.set(id, ++this.nextOrder);
-    this.retrying.add(id);
-    this.update({ id, request: task.request, status: 'queued' });
+    this.batch(() => {
+      this.groupCoordinator.reopenForRetry(task.groupId);
+      this.conflicts.reserveTask(id, keys);
+      this.retrying.add(id);
+      this.pushQueued(task.request.type, id);
+      this.update({ id, request: task.request, status: 'queued' });
+    });
     try {
       await handler.retry?.(task.request.input);
       if (this.disposed) {
@@ -295,14 +384,14 @@ export class TaskQueue<
   }
 
   async pause(id: number): Promise<void> {
-    const task = this.state.tasks.find((candidate) => candidate.id === id);
+    const task = this.findTask(id);
     if (!task || task.status !== 'running' || !this.canPause(task)) return;
     const execution = this.executions.get(id);
     this.updateRunning(task, { controlRequest: 'pause' });
     try {
       await this.handlers[task.request.type].pause?.(task.request.input);
     } catch {
-      const current = this.state.tasks.find((candidate) => candidate.id === id);
+      const current = this.findTask(id);
       if (current?.status === 'running' && this.executions.get(id) === execution)
         this.updateRunning(current, { controlRequest: undefined });
     }
@@ -314,20 +403,22 @@ export class TaskQueue<
 
   resume(id: number): void {
     if (this.disposed) return;
-    const task = this.state.tasks.find((candidate) => candidate.id === id);
+    const task = this.findTask(id);
     if (!task || task.status !== 'paused' || !this.canResume(task)) return;
-    this.order.set(id, ++this.nextOrder);
-    this.update({
-      id: task.id,
-      request: task.request,
-      status: 'queued',
-      ...(task.progress ? { progress: task.progress } : {}),
+    this.batch(() => {
+      this.pushQueued(task.request.type, id);
+      this.update({
+        id: task.id,
+        request: task.request,
+        status: 'queued',
+        ...(task.progress ? { progress: task.progress } : {}),
+      });
+      this.batchNeedsDrain = true;
     });
-    this.drain();
   }
 
   async cancel(id: number): Promise<void> {
-    const task = this.state.tasks.find((candidate) => candidate.id === id);
+    const task = this.findTask(id);
     if (
       !task ||
       (task.status !== 'queued' && task.status !== 'paused' && task.status !== 'running') ||
@@ -358,7 +449,7 @@ export class TaskQueue<
           failure: this.handlers[task.request.type].toFailure(error),
         });
       else {
-        const current = this.state.tasks.find((candidate) => candidate.id === id);
+        const current = this.findTask(id);
         if (current?.status === 'running' && this.executions.get(id) === execution)
           this.updateRunning(current, { controlRequest: undefined });
       }
@@ -400,40 +491,125 @@ export class TaskQueue<
     );
   }
 
-  private setState(
-    updater:
-      | Partial<TaskQueueSnapshot<Definitions, Groups>>
-      | ((
-          current: TaskQueueSnapshot<Definitions, Groups>,
-        ) => Partial<TaskQueueSnapshot<Definitions, Groups>>),
+  private findTask(id: number): QueueTask<Definitions> | undefined {
+    const index = this.taskIndexById.get(id);
+    return index === undefined ? undefined : this.state.tasks[index];
+  }
+
+  private pushQueued(type: TaskType<Definitions>, taskId: number): void {
+    const category = this.handlers[type].category;
+    let queue = this.queuedByCategory.get(category);
+    if (!queue) {
+      queue = { ids: [], head: 0 };
+      this.queuedByCategory.set(category, queue);
+    }
+    queue.ids.push(taskId);
+  }
+
+  private addGroup(group: TaskGroup<Groups>): void {
+    this.batch(() => {
+      this.applyStatePatch({ groups: [...this.state.groups, group] });
+    });
+  }
+
+  private requestSync(): void {
+    this.batch(() => {
+      this.batchNeedsSync = true;
+    });
+  }
+
+  private applyStatePatch(
+    patch: Partial<TaskQueueSnapshot<Definitions, Groups>>,
     change: TaskQueueChange = { kind: 'snapshot' },
   ): void {
-    const previous = this.state;
-    const patch = typeof updater === 'function' ? updater(previous) : updater;
     this.state = {
-      tasks: patch.tasks ?? previous.tasks,
-      groups: patch.groups ?? previous.groups,
+      tasks: patch.tasks ?? this.state.tasks,
+      groups: patch.groups ?? this.state.groups,
     };
-    for (const listener of [...this.listeners]) listener(this.state, previous, change);
+    if (!this.batchDirty) {
+      this.batchChange = change;
+    } else if (
+      this.batchChange?.kind !== 'task-progress' ||
+      change.kind !== 'task-progress' ||
+      this.batchChange.taskId !== change.taskId
+    ) {
+      this.batchChange = { kind: 'snapshot' };
+    }
+    this.batchDirty = true;
+  }
+
+  private flushBatch(): void {
+    const finalizeCandidates: number[] = [];
+    const settleCandidates: number[] = [];
+
+    while (this.batchNeedsSync || this.batchNeedsDrain) {
+      if (this.batchNeedsSync) {
+        this.batchNeedsSync = false;
+        const synced = this.groupCoordinator.computeSync();
+        if (synced.changed) {
+          this.applyStatePatch({ groups: synced.groups });
+        }
+        finalizeCandidates.push(...synced.finalizeCandidates);
+        settleCandidates.push(...synced.settleCandidates);
+      }
+      if (this.batchNeedsDrain) {
+        this.batchNeedsDrain = false;
+        this.drainInBatch();
+      }
+    }
+
+    const startState = this.batchStartState;
+    const dirty = this.batchDirty;
+    const change = this.batchChange ?? { kind: 'snapshot' };
+    this.batchStartState = undefined;
+    this.batchDirty = false;
+    this.batchChange = undefined;
+
+    if (dirty && startState) {
+      for (const listener of [...this.listeners]) {
+        listener(this.state, startState, change);
+      }
+    }
+
+    for (const id of finalizeCandidates) {
+      this.groupCoordinator.runFinalize(id);
+    }
+    for (const id of settleCandidates) {
+      this.groupCoordinator.startSettle(id);
+    }
   }
 
   private update(task: QueueTask<Definitions>, change?: TaskQueueChange): void {
-    const previous = this.state.tasks.find((item) => item.id === task.id);
-    this.setState(
-      ({ tasks }) => ({
-        tasks: tasks.map((item): QueueTask<Definitions> => {
-          if (item.id !== task.id) return item;
-          if (item.groupId === undefined && item.memberKey === undefined) return task;
-          return {
-            ...task,
-            ...(item.groupId !== undefined ? { groupId: item.groupId } : {}),
-            ...(item.memberKey !== undefined ? { memberKey: item.memberKey } : {}),
-          } as QueueTask<Definitions>;
-        }),
-      }),
-      change,
-    );
-    if (previous?.status !== task.status) this.groupCoordinator.sync();
+    this.batch(() => {
+      const index = this.taskIndexById.get(task.id);
+      if (index === undefined) return;
+      const previous = this.state.tasks[index]!;
+      const updated: QueueTask<Definitions> =
+        previous.groupId === undefined && previous.memberKey === undefined
+          ? task
+          : ({
+              ...task,
+              ...(previous.groupId !== undefined ? { groupId: previous.groupId } : {}),
+              ...(previous.memberKey !== undefined ? { memberKey: previous.memberKey } : {}),
+            } as QueueTask<Definitions>);
+      const nextTasks = this.state.tasks.slice();
+      nextTasks[index] = updated;
+      if (previous.status !== updated.status) {
+        const wasFinished = isFinishedTask(previous);
+        const nowFinished = isFinishedTask(updated);
+        if (!wasFinished && nowFinished) this.activeTaskCount -= 1;
+        else if (wasFinished && !nowFinished) this.activeTaskCount += 1;
+        if (updated.groupId !== undefined) {
+          this.groupCoordinator.onTaskStatusChanged(
+            updated.groupId,
+            previous.status,
+            updated.status,
+          );
+          this.batchNeedsSync = true;
+        }
+      }
+      this.applyStatePatch({ tasks: nextTasks }, change);
+    });
   }
 
   private updateRunning(
@@ -490,13 +666,13 @@ export class TaskQueue<
         signal: controller.signal,
         ...(task.groupId !== undefined ? { groupId: task.groupId } : {}),
         reportProgress: (progress) => {
-          const current = this.state.tasks.find(({ id }) => id === task.id);
+          const current = this.findTask(task.id);
           if (current?.status === 'running' && this.executions.get(task.id) === execution) {
             this.updateRunning(current, { progress }, { kind: 'task-progress', taskId: task.id });
           }
         },
         reportControls: (controls) => {
-          const current = this.state.tasks.find(({ id }) => id === task.id);
+          const current = this.findTask(task.id);
           if (
             current?.status === 'running' &&
             this.executions.get(task.id) === execution &&
@@ -533,7 +709,7 @@ export class TaskQueue<
           const failure = outcome.failure;
           await this.invokeHook(task.id, () => handler.onFailure?.(input, failure));
         }
-        const current = this.state.tasks.find(({ id }) => id === task.id);
+        const current = this.findTask(task.id);
         if (current)
           this.update({
             id: task.id,
@@ -563,13 +739,19 @@ export class TaskQueue<
     this.conflicts.releaseTask(task.id);
     this.executions.delete(task.id);
     this.controllers.delete(task.id);
-    this.order.delete(task.id);
     this.update(task);
   }
 
   private drain(): void {
+    this.batch(() => {
+      this.batchNeedsDrain = true;
+    });
+  }
+
+  private drainInBatch(): void {
     if (this.draining || this.disposed) return;
     this.draining = true;
+    this.batchDepth += 1;
     try {
       let task: QueueTask<Definitions> | undefined;
       while ((task = this.nextRunnable())) {
@@ -584,24 +766,40 @@ export class TaskQueue<
         this.taskRuns.set(task.id, execution);
       }
     } finally {
+      this.batchDepth -= 1;
       this.draining = false;
     }
   }
 
   private nextRunnable(): QueueTask<Definitions> | undefined {
-    let next: QueueTask<Definitions> | undefined;
-    for (const task of this.state.tasks) {
-      const category = this.handlers[task.request.type].category;
+    for (const [category, queue] of this.queuedByCategory) {
       const running = this.running[category] ?? 0;
+      if (running >= this.concurrencyLimits[category]) continue;
+      const deferred: number[] = [];
+      let next: QueueTask<Definitions> | undefined;
+      while (queue.head < queue.ids.length) {
+        const id = queue.ids[queue.head++]!;
+        const task = this.findTask(id);
+        if (!task || task.status !== 'queued' || task.controlRequest !== undefined) continue;
+        if (this.retrying.has(id)) {
+          deferred.push(id);
+          continue;
+        }
+        next = task;
+        break;
+      }
+      for (let index = deferred.length - 1; index >= 0; index -= 1) {
+        queue.ids[--queue.head] = deferred[index]!;
+      }
       if (
-        task.status !== 'queued' ||
-        task.controlRequest !== undefined ||
-        this.retrying.has(task.id) ||
-        running >= this.concurrencyLimits[category]
-      )
-        continue;
-      if (!next || (this.order.get(task.id) ?? 0) < (this.order.get(next.id) ?? 0)) next = task;
+        (next && queue.head > 64 && queue.head * 2 >= queue.ids.length) ||
+        (!next && queue.head > 0)
+      ) {
+        queue.ids = queue.ids.slice(queue.head);
+        queue.head = 0;
+      }
+      if (next) return next;
     }
-    return next;
+    return undefined;
   }
 }

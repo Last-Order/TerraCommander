@@ -373,8 +373,8 @@ it('transfers a file picked via local dialog with progress, pause, and resume in
   });
   await vi.waitFor(() =>
     expect(send).toHaveBeenCalledWith(channels.taskEvent, {
-      type: 'directory-changed',
-      change: { kind: 'added', parent: remoteParent, entry: uploaded },
+      type: 'directory-changes',
+      changes: [{ kind: 'added', parent: remoteParent, entry: uploaded }],
     }),
   );
   const settled = await snapshot();

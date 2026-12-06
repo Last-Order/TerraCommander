@@ -271,7 +271,7 @@ export type StorageDirectoryChange =
 export type StorageTaskEvent =
   | { type: 'snapshot'; snapshot: StorageTaskSnapshot }
   | { type: 'task-progress'; taskId: number; progress: TaskProgress }
-  | { type: 'directory-changed'; change: StorageDirectoryChange }
+  | { type: 'directory-changes'; changes: readonly StorageDirectoryChange[] }
   | { type: 'auth-required'; connectionId: string };
 
 export type ConflictConfirmationResponse =

@@ -47,6 +47,7 @@ import { prepareBatchGroup } from './batch-discovery';
 import { planPaste, prepareCopyGroup, type CopyDiscoveryItem } from './copy-paste';
 import { projectDirectoryEffects } from './directory-effects';
 import { SourceCleanupError, toBrowserErrorCode, toTaskFailure } from './task-errors';
+import { TaskEventCoalescer } from './task-event-coalescer';
 import { resolveTargetLockKeys, slotConflictKey } from './task-locks';
 import {
   createCrossSourceTransferConfig,
@@ -169,6 +170,7 @@ export class StorageTaskService {
     TaskCategory
   >;
   private readonly session: TransferSessionCoordinator;
+  private readonly eventCoalescer: TaskEventCoalescer;
   private readonly listeners = new Set<(event: StorageTaskEvent) => void>();
   private readonly activeCopyNames = new Map<string, Set<string>>();
   private readonly committedCopyTargets = new WeakMap<CopyTaskRequest, Entry>();
@@ -221,6 +223,11 @@ export class StorageTaskService {
         this.enqueueTransferGroup(request, prepared, reservationId),
       emitDirectoryChanged: (change) => this.emitDirectoryChanged(change),
     });
+    this.eventCoalescer = new TaskEventCoalescer({
+      getSnapshot: () => this.getSnapshot(),
+      isIdle: () => this.queue.isIdle(),
+      emit: (event) => this.emit(event),
+    });
     this.unsubscribeQueue = this.queue.store.subscribe((state, _previous, change) => {
       if (change.kind === 'task-progress') {
         const task = state.tasks.find((item) => item.id === change.taskId);
@@ -229,7 +236,7 @@ export class StorageTaskService {
           return;
         }
       }
-      this.emit({ type: 'snapshot', snapshot: this.getSnapshot() });
+      this.eventCoalescer.onSnapshotChange();
     });
   }
 
@@ -325,20 +332,20 @@ export class StorageTaskService {
         groupResources.add(slotConflictKey(request.parent, entry.name, caseInsensitive));
       }
     }
-    const groupId = this.queue.createGroup({
-      kind: 'delete',
-      input: {
-        names: uniqueEntries.map((entry) => entry.name),
-        directoryPath: request.directoryPath,
-        entries: uniqueEntries.map((entry) => entry.ref),
-      },
-      resources: [...groupResources],
-    });
-    if (groupId === undefined) return false;
-    for (const entry of uniqueEntries) {
-      this.queue.enqueue(
-        {
-          type: 'delete',
+    return this.queue.batch(() => {
+      const groupId = this.queue.createGroup({
+        kind: 'delete',
+        input: {
+          names: uniqueEntries.map((entry) => entry.name),
+          directoryPath: request.directoryPath,
+          entries: uniqueEntries.map((entry) => entry.ref),
+        },
+        resources: [...groupResources],
+      });
+      if (groupId === undefined) return false;
+      this.queue.enqueueBatch(
+        uniqueEntries.map((entry) => ({
+          type: 'delete' as const,
           input: {
             parent: request.parent,
             entry,
@@ -347,12 +354,12 @@ export class StorageTaskService {
           resources: allowsDuplicateNames
             ? [entryKey(entry.ref)]
             : [entryKey(entry.ref), slotConflictKey(request.parent, entry.name, caseInsensitive)],
-        },
+        })),
         { groupId },
       );
-    }
-    this.queue.sealGroup(groupId);
-    return true;
+      this.queue.sealGroup(groupId);
+      return true;
+    });
   }
 
   async transferFromLocalDialog(
@@ -497,6 +504,7 @@ export class StorageTaskService {
 
   clearFinished(): void {
     this.queue.clearFinished();
+    this.eventCoalescer.flush();
   }
 
   dispose(): Promise<void> {
@@ -507,6 +515,7 @@ export class StorageTaskService {
   private async disposeService(): Promise<void> {
     const pendingBatches = this.session.dispose();
     await Promise.allSettled([this.queue.dispose(), ...pendingBatches]);
+    this.eventCoalescer.dispose();
     this.unsubscribeQueue();
     this.listeners.clear();
   }
@@ -585,21 +594,21 @@ export class StorageTaskService {
         );
       }
     }
-    const groupId = this.queue.createGroup({
-      kind: 'move',
-      input: {
-        names: items.map((item) => item.targetName),
-        sourcePath: request.sourceDirectoryPath,
-        destinationPath: request.targetDirectoryPath,
-        entries: entries.map((entry) => entry.ref),
-      },
-      resources: [...groupResources],
-    });
-    if (groupId === undefined) throw new StorageError('PreconditionFailed');
-    for (const item of items) {
-      this.queue.enqueue(
-        {
-          type: 'move',
+    this.queue.batch(() => {
+      const groupId = this.queue.createGroup({
+        kind: 'move',
+        input: {
+          names: items.map((item) => item.targetName),
+          sourcePath: request.sourceDirectoryPath,
+          destinationPath: request.targetDirectoryPath,
+          entries: entries.map((entry) => entry.ref),
+        },
+        resources: [...groupResources],
+      });
+      if (groupId === undefined) throw new StorageError('PreconditionFailed');
+      this.queue.enqueueBatch(
+        items.map((item) => ({
+          type: 'move' as const,
           input: {
             sourceParent: item.sourceParent,
             entry: item.sourceEntry,
@@ -609,11 +618,11 @@ export class StorageTaskService {
             targetDirectoryPath: request.targetDirectoryPath,
           },
           resources: moveResources(item),
-        },
+        })),
         { groupId },
       );
-    }
-    this.queue.sealGroup(groupId);
+      this.queue.sealGroup(groupId);
+    });
     return { status: 'started' };
   }
 
@@ -1187,7 +1196,7 @@ export class StorageTaskService {
   }
 
   private emitDirectoryChanged(change: StorageDirectoryChange): void {
-    this.emit({ type: 'directory-changed', change });
+    this.eventCoalescer.onDirectoryChanged(change);
   }
 
   private emit(event: StorageTaskEvent): void {

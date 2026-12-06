@@ -657,7 +657,7 @@ it('maps same-connection cut-paste to native move tasks and emits removed and ad
   const service = new StorageTaskService(dependencies);
   const changes: unknown[] = [];
   service.subscribe((event) => {
-    if (event.type === 'directory-changed') changes.push(event.change);
+    if (event.type === 'directory-changes') changes.push(...event.changes);
   });
   const sourceParent: EntryRef = {
     connectionId: cloudConnectionA,

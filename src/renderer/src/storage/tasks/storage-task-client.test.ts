@@ -137,4 +137,54 @@ describe('StorageTaskClient', () => {
 
     disconnect();
   });
+
+  it('applies batched directory-changes events to the directory cache in order', async () => {
+    let emit: ((event: StorageTaskEvent) => void) | undefined;
+    const getSnapshot = vi.fn(async () => ({
+      ok: true as const,
+      value: { tasks: [], groups: [], directoryEffects: { busyEntries: [], renames: [] } },
+    }));
+    const api = {
+      getSnapshot,
+      onEvent: vi.fn((listener: (event: StorageTaskEvent) => void) => {
+        emit = listener;
+        return () => {
+          emit = undefined;
+        };
+      }),
+    } as unknown as TasksApi;
+
+    const directoryCache = new DirectoryCache();
+    const secondFile: Entry = {
+      ref: { ...parent, locator: 'file-2' },
+      name: 'notes.txt',
+      kind: 'file',
+      capabilities: {},
+    };
+    directoryCache.save(parent, new Map([[file.ref.locator, file]]));
+
+    const client = new StorageTaskClient({
+      directoryCache,
+      directoryEffects: new DirectoryEffectsStore(),
+      onAuthRequired: vi.fn(),
+      api,
+    });
+
+    const disconnect = client.connect();
+    await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledTimes(1));
+
+    emit?.({
+      type: 'directory-changes',
+      changes: [
+        { kind: 'added', parent, entry: secondFile },
+        { kind: 'removed', parent, ref: file.ref },
+      ],
+    });
+
+    const cached = directoryCache.peek(parent);
+    expect(cached?.has(file.ref.locator)).toBe(false);
+    expect(cached?.get(secondFile.ref.locator)).toEqual(secondFile);
+
+    disconnect();
+  });
 });

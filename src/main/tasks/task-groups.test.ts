@@ -315,3 +315,77 @@ it('bounds concurrent preparations independently of task capacity', async () => 
     }
   });
 });
+
+it('batches group creation, bulk enqueue, sealing, and initial drain into a single store notification', async () => {
+  const gates = Array.from({ length: 100 }, () => pending<Outcome>());
+  const execute = vi.fn<TaskHandler<{ name: string }, void, Category>['execute']>(
+    ({ name }) => gates[Number(name)]!.promise,
+  );
+  const { queue } = setup({ execute });
+  const notifications = vi.fn();
+  queue.store.subscribe(notifications);
+
+  const admitted = queue.batch(() => {
+    const groupId = queue.createGroup(groupRequest)!;
+    const count = queue.enqueueBatch(
+      Array.from({ length: 100 }, (_, index) => ({
+        type: 'work' as const,
+        input: { name: String(index) },
+      })),
+      { groupId },
+    );
+    queue.sealGroup(groupId);
+    return count;
+  });
+
+  expect(admitted).toBe(100);
+  expect(notifications).toHaveBeenCalledTimes(1);
+  expect(execute).toHaveBeenCalledTimes(8);
+  expect(queue.isIdle()).toBe(false);
+  expect(queue.store.getState().groups[0]).toMatchObject({
+    sealed: true,
+    summary: { total: 100, running: 8, queued: 92, completed: 0 },
+  });
+
+  for (const gate of gates) gate.resolve(completed);
+  await vi.waitFor(() =>
+    expect(queue.store.getState().groups[0]?.state).toEqual({
+      phase: 'settled',
+      outcome: 'completed',
+    }),
+  );
+  expect(queue.isIdle()).toBe(true);
+});
+
+it('skips conflicting entries during enqueueBatch without leaking locks and preserves index integrity after clearFinished', async () => {
+  const blocker = pending<Outcome>();
+  const { queue } = setup({
+    execute: async ({ name }) => (name === 'locked' ? blocker.promise : completed),
+  });
+
+  expect(queue.enqueue({ type: 'work', input: { name: 'locked' } })).toBe(true);
+  const added = queue.enqueueBatch([
+    { type: 'work', input: { name: 'locked' } },
+    { type: 'work', input: { name: 'a' } },
+    { type: 'work', input: { name: 'a' } },
+    { type: 'work', input: { name: 'b' } },
+  ]);
+
+  expect(added).toBe(2);
+  await vi.waitFor(() =>
+    expect(
+      queue.store
+        .getState()
+        .tasks.filter((task) => task.request.input.name !== 'locked')
+        .every((task) => task.status === 'completed'),
+    ).toBe(true),
+  );
+
+  queue.clearFinished();
+  expect(queue.store.getState().tasks).toHaveLength(1);
+  expect(queue.store.getState().tasks[0]?.request.input.name).toBe('locked');
+
+  blocker.resolve(completed);
+  await vi.waitFor(() => expect(queue.store.getState().tasks[0]?.status).toBe('completed'));
+  expect(queue.isIdle()).toBe(true);
+});
