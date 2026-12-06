@@ -1,5 +1,12 @@
 import { ChevronRight, FolderOpen } from 'lucide-react';
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   entryKey,
@@ -14,17 +21,46 @@ import { useStorageWorkspace } from '../storage-workspace-context';
 import {
   createCurrentDirectoryValue,
   CurrentDirectoryContext,
+  useCurrentDirectory,
   type CurrentDirectoryContextValue,
 } from './current-directory-context';
 import { DirectoryListing } from './DirectoryListing';
-import { DirectoryViewContext } from './state/directory-view-context';
-import { createDirectoryViewStore } from './state/directory-view-store';
+import { DirectoryListingContext } from './state/directory-listing-context';
+import { createDirectoryListingStore } from './state/directory-listing-store';
 import classes from './DirectoryPane.module.css';
 
-function DirectoryViewProvider({ children }: { children: ReactNode }) {
-  const [viewStore] = useState(() => createDirectoryViewStore());
+function DirectoryListingProvider({
+  cacheable,
+  version,
+  children,
+}: {
+  cacheable: boolean;
+  version: number;
+  children: ReactNode;
+}) {
+  const { i18n } = useTranslation('storage');
+  const { directoryCache, directoryEffects, selectionSummary, onAuthRequired } =
+    useStorageWorkspace();
+  const { ref: parent } = useCurrentDirectory();
+  const [listingStore] = useState(() =>
+    createDirectoryListingStore({
+      parent,
+      cacheable,
+      version,
+      cache: directoryCache,
+      directoryEffects,
+      selectionSummary,
+      i18n,
+      onAuthRequired,
+    }),
+  );
+
+  useEffect(() => listingStore.connect(), [listingStore]);
+
   return (
-    <DirectoryViewContext.Provider value={viewStore}>{children}</DirectoryViewContext.Provider>
+    <DirectoryListingContext.Provider value={listingStore}>
+      {children}
+    </DirectoryListingContext.Provider>
   );
 }
 
@@ -79,10 +115,12 @@ export function DirectoryPane({ space, provider }: DirectoryProps) {
   return (
     <main className={classes.directory}>
       <CurrentDirectoryContext.Provider value={currentDirectory}>
-        <DirectoryViewProvider key={`${entryKey(current.ref)}:${version}`}>
+        <DirectoryListingProvider
+          key={`${entryKey(current.ref)}:${version}:${trail.length === 1 ? 'root' : 'nested'}`}
+          cacheable={trail.length === 1}
+          version={version}
+        >
           <DirectoryListing
-            cacheable={trail.length === 1}
-            version={version}
             onOpen={(entry) => setTrail([...trail, entry])}
             onNavigateUp={navigateUp}
           >
@@ -110,7 +148,7 @@ export function DirectoryPane({ space, provider }: DirectoryProps) {
               })}
             </nav>
           </DirectoryListing>
-        </DirectoryViewProvider>
+        </DirectoryListingProvider>
       </CurrentDirectoryContext.Provider>
     </main>
   );

@@ -5,8 +5,8 @@ import { useKeyboardShortcuts } from '@renderer/shortcuts/useKeyboardShortcuts';
 import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context';
 import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
+import type { DirectoryListingPhase } from '../state/directory-listing-store';
 import type { EntryCapabilities } from '../state/entry-capabilities';
-import type { DirectoryListingPhase } from '../state/useDirectoryListing';
 import type { DirectoryBlankActions } from './DirectoryContextMenu';
 
 const selectAllLoadingNotification = 'directory-select-all-loading';

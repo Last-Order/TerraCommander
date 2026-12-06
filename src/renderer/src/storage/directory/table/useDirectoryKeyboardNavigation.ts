@@ -1,5 +1,5 @@
 import { useCallback, useEffect, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
-import { useDirectoryViewStore } from '../state/directory-view-context';
+import { useDirectoryListingStore } from '../state/directory-listing-context';
 import {
   isDirectoryNavigationKey,
   resolveDirectoryNavigationIndex,
@@ -23,7 +23,7 @@ export function useDirectoryKeyboardNavigation({
   getPageStep,
   syncScrollPadding,
 }: UseDirectoryKeyboardNavigationOptions) {
-  const store = useDirectoryViewStore();
+  const store = useDirectoryListingStore();
 
   const navigateTo = useCallback(
     (nextIndex: number, modifiers: { ctrlKey: boolean; shiftKey: boolean }) => {

@@ -7,7 +7,7 @@ import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-
 import type { Entry } from '@shared/storage';
 import type { PasteEntriesRequest } from '@shared/tasks';
 import { useCurrentDirectory } from '../current-directory-context';
-import { useDirectoryViewStore } from '../state/directory-view-context';
+import { useDirectoryListingStore } from '../state/directory-listing-context';
 import { useStorageClipboard } from '../state/storage-clipboard';
 import { useSelectionBusy } from '../state/useDirectoryEffects';
 import { useSelectedEntries } from '../state/useSelectedEntries';
@@ -47,7 +47,7 @@ export function useDirectoryDrag({ blocked }: UseDirectoryDragOptions) {
   const { directoryEffects, onAuthRequired } = useStorageWorkspace();
   const queue = useStorageTaskQueue();
   const { ref: parent, path: directoryPath, ancestors } = useCurrentDirectory();
-  const viewStore = useDirectoryViewStore();
+  const listingStore = useDirectoryListingStore();
   const selectedEntries = useSelectedEntries();
   const selectionBusy = useSelectionBusy(selectedEntries);
   const selectionDraggable =
@@ -77,18 +77,18 @@ export function useDirectoryDrag({ blocked }: UseDirectoryDragOptions) {
 
   useEffect(
     () =>
-      viewStore.subscribe((state) => {
+      listingStore.subscribe((state) => {
         const current = activeDragRef.current;
         if (current && !state.getRowIndexByLocator().has(current.anchorLocator)) {
           clearDrag();
         }
       }),
-    [viewStore, clearDrag],
+    [listingStore, clearDrag],
   );
 
   const onRowDragStart = useCallback(
     (index: number, event: DragEvent<HTMLTableRowElement>) => {
-      const state = viewStore.getState();
+      const state = listingStore.getState();
       const draggedRow = state.rows[index];
       if (!draggedRow || blocked) {
         event.preventDefault();
@@ -147,7 +147,7 @@ export function useDirectoryDrag({ blocked }: UseDirectoryDragOptions) {
       setActiveDrag(nextDrag);
       setDropTargetLocator(null);
     },
-    [viewStore, blocked, directoryEffects, removeDragPreview],
+    [listingStore, blocked, directoryEffects, removeDragPreview],
   );
 
   const executeMove = async (request: PasteEntriesRequest) => {
@@ -194,7 +194,7 @@ export function useDirectoryDrag({ blocked }: UseDirectoryDragOptions) {
   };
 
   const resolveDropTarget = (target: EventTarget | null, drag: ActiveDirectoryDrag) => {
-    const state = viewStore.getState();
+    const state = listingStore.getState();
     if (!state.getRowIndexByLocator().has(drag.anchorLocator)) return undefined;
     const rowElement = closestRowElement(target);
     const row = rowElement ? state.rows[Number(rowElement.dataset.index)] : undefined;

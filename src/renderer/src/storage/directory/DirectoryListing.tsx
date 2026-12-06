@@ -1,16 +1,7 @@
 import { VisuallyHidden } from '@mantine/core';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { entryKey, type Entry } from '@shared/storage';
-import { useStorageWorkspace } from '../storage-workspace-context';
+import type { Entry } from '@shared/storage';
 import { DirectoryContextMenu } from './actions/DirectoryContextMenu';
 import { DirectoryUploadDropZone } from './actions/DirectoryUploadDropZone';
 import { useDirectoryClipboard } from './actions/useDirectoryClipboard';
@@ -24,13 +15,8 @@ import { DirectoryEntryModals } from './modals/DirectoryEntryModals';
 import { useDirectoryEntryModals } from './modals/useDirectoryEntryModals';
 import { DirectorySearch } from './search/DirectorySearch';
 import { useDirectorySearch } from './search/useDirectorySearch';
-import { buildDirectoryRows } from './state/directory-rows';
-import { useDirectorySortStore } from './state/directory-sort';
-import { useDirectoryViewStore } from './state/directory-view-context';
+import { useDirectoryListing, useDirectoryListingStore } from './state/directory-listing-context';
 import { resolveEntryCapabilities } from './state/entry-capabilities';
-import { summarizeSelection } from './state/selection-summary';
-import { useDirectoryRenames } from './state/useDirectoryEffects';
-import { useDirectoryListing } from './state/useDirectoryListing';
 import { useSelectedEntries } from './state/useSelectedEntries';
 import { DirectoryTable } from './table/DirectoryTable';
 import classes from './DirectoryListing.module.css';
@@ -42,96 +28,51 @@ function isDirectoryBlankTarget(target: EventTarget | null): boolean {
 }
 
 interface ListingProps {
-  cacheable: boolean;
-  version: number;
   onOpen: (entry: Entry) => void;
   onNavigateUp?: (() => void) | undefined;
   children: ReactNode;
 }
 
-export function DirectoryListing({
-  cacheable,
-  version,
-  onOpen,
-  onNavigateUp,
-  children,
-}: ListingProps) {
-  const { t, i18n } = useTranslation('storage');
-  const { directoryCache: cache, selectionSummary } = useStorageWorkspace();
-  const { ref: parent, provider } = useCurrentDirectory();
+export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProps) {
+  const { t } = useTranslation('storage');
+  const { provider } = useCurrentDirectory();
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
-  const sort = useDirectorySortStore((state) => state.sort);
   const moreButton = useRef<HTMLButtonElement>(null);
 
-  const { entries, phase, snapshot, error, refresh } = useDirectoryListing({
-    cacheable,
-    version,
-  });
+  const listingStore = useDirectoryListingStore();
+  const phase = useDirectoryListing((state) => state.phase);
+  const entries = useDirectoryListing((state) => state.entries);
+  const snapshot = useDirectoryListing((state) => state.snapshot);
+  const error = useDirectoryListing((state) => state.error);
+  const rows = useDirectoryListing((state) => state.rows);
   const loading = phase === 'loading' || phase === 'refreshing';
   const loadingWithoutEntries = phase === 'loading' && entries.size === 0;
   const canSort = snapshot !== undefined && !loading;
   const hasError = error !== null;
-
-  const optimisticNames = useDirectoryRenames(parent);
-
-  const rows = useMemo(
-    () =>
-      buildDirectoryRows(entries, optimisticNames, snapshot ? sort : null, i18n.resolvedLanguage),
-    [entries, optimisticNames, snapshot, sort, i18n.resolvedLanguage],
-  );
-
-  const viewStore = useDirectoryViewStore();
-
-  useLayoutEffect(() => {
-    viewStore.getState().syncListing({
-      entries,
-      ready: phase === 'ready',
-      rows,
-    });
-  }, [viewStore, entries, phase, rows]);
-
-  useLayoutEffect(
-    () =>
-      cache.subscribeRenames((change) => {
-        if (entryKey(change.parent) !== entryKey(parent)) return;
-        viewStore.getState().migrateRename(change.previous.locator, change.entry.ref.locator);
-      }),
-    [cache, parent, viewStore],
-  );
 
   useEffect(() => {
     if (!scrollElement) return;
     const clearOnBlankClick = (event: MouseEvent) => {
       if (event.ctrlKey || event.shiftKey || event.metaKey) return;
       if (!isDirectoryBlankTarget(event.target)) return;
-      viewStore.getState().selectOnly(null);
+      listingStore.getState().selectOnly(null);
     };
     scrollElement.addEventListener('click', clearOnBlankClick);
     return () => scrollElement.removeEventListener('click', clearOnBlankClick);
-  }, [scrollElement, viewStore]);
+  }, [scrollElement, listingStore]);
 
   const selectedEntries = useSelectedEntries();
-
-  const selectionStatus = useMemo(() => summarizeSelection(selectedEntries), [selectedEntries]);
-  useEffect(() => {
-    selectionSummary.getState().setSummary(selectionStatus);
-  }, [selectionSummary, selectionStatus]);
-  useEffect(
-    () => () => {
-      selectionSummary.getState().setSummary(null);
-    },
-    [selectionSummary],
-  );
 
   const capabilities = useMemo(
     () => resolveEntryCapabilities(selectedEntries, provider),
     [selectedEntries, provider],
   );
+  const refresh = useCallback(() => listingStore.getState().refresh(), [listingStore]);
   const selectForContextMenu = useCallback(
-    (locator: string) => viewStore.getState().selectForContextMenu(locator),
-    [viewStore],
+    (locator: string) => listingStore.getState().selectForContextMenu(locator),
+    [listingStore],
   );
-  const selectAll = useCallback(() => viewStore.getState().selectAll(), [viewStore]);
+  const selectAll = useCallback(() => listingStore.getState().selectAll(), [listingStore]);
 
   const menu = useDirectoryContextMenu({
     entries,
@@ -150,25 +91,25 @@ export function DirectoryListing({
   const { closeMenu } = menu;
   const selectSearchMatch = useCallback(
     (locator: string | null) => {
-      const state = viewStore.getState();
+      const state = listingStore.getState();
       state.selectOnly(locator);
       closeMenu();
       if (locator !== null) {
         state.requestViewport({ locator, align: 'center', focus: false });
       }
     },
-    [viewStore, closeMenu],
+    [listingStore, closeMenu],
   );
   const selectAllSearchMatches = useCallback(
     (locators: readonly string[], primaryLocator: string | null) => {
-      const state = viewStore.getState();
+      const state = listingStore.getState();
       state.selectMany(locators, primaryLocator);
       closeMenu();
       if (primaryLocator !== null) {
         state.requestViewport({ locator: primaryLocator, align: 'auto', focus: false });
       }
     },
-    [viewStore, closeMenu],
+    [listingStore, closeMenu],
   );
   const search = useDirectorySearch({
     rows,

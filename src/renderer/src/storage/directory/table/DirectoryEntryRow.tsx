@@ -5,7 +5,7 @@ import { entryKey, type Entry } from '@shared/storage';
 import type { DirectoryContextMenuPosition } from '../actions/useDirectoryContextMenu';
 import { useCurrentDirectory } from '../current-directory-context';
 import type { DirectoryRow } from '../directory-types';
-import { useDirectoryView, useDirectoryViewStore } from '../state/directory-view-context';
+import { useDirectoryListing, useDirectoryListingStore } from '../state/directory-listing-context';
 import { useStorageClipboard } from '../state/storage-clipboard';
 import { useEntryBusy } from '../state/useDirectoryEffects';
 import { canRowStartDrag } from './directory-drag';
@@ -54,8 +54,8 @@ export const DirectoryEntryRow = memo(function DirectoryEntryRow({
   const { locator } = entry.ref;
   const { ref: parent } = useCurrentDirectory();
   const parentKey = entryKey(parent);
-  const viewStore = useDirectoryViewStore();
-  const selected = useDirectoryView((state) => state.selectedLocators.has(locator));
+  const listingStore = useDirectoryListingStore();
+  const selected = useDirectoryListing((state) => state.selectedLocators.has(locator));
   const cut = useStorageClipboard(
     (state) =>
       state.clipboard?.mode === 'cut' &&
@@ -89,7 +89,7 @@ export const DirectoryEntryRow = memo(function DirectoryEntryRow({
       onDragStart={draggable ? (event) => onDragStart(index, event) : undefined}
       onClick={(event) => {
         event.currentTarget.querySelector('button')?.focus({ preventScroll: true });
-        viewStore.getState().selectEntry(locator, {
+        listingStore.getState().selectEntry(locator, {
           toggle: event.ctrlKey,
           range: event.shiftKey,
         });

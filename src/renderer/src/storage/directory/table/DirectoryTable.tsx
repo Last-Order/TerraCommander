@@ -13,8 +13,8 @@ import { useTranslation } from 'react-i18next';
 import type { Entry } from '@shared/storage';
 import type { DirectoryContextMenuPosition } from '../actions/useDirectoryContextMenu';
 import type { DirectoryRow, DirectorySort } from '../directory-types';
+import { useDirectoryListing, useDirectoryListingStore } from '../state/directory-listing-context';
 import { useDirectorySortStore } from '../state/directory-sort';
-import { useDirectoryView, useDirectoryViewStore } from '../state/directory-view-context';
 import {
   DIRECTORY_NAME_MIN_WIDTH,
   resizeDirectoryColumns,
@@ -101,11 +101,11 @@ export function DirectoryTable({
   onOpen,
 }: DirectoryTableProps) {
   const { t, i18n } = useTranslation('storage');
-  const viewStore = useDirectoryViewStore();
-  const rows = useDirectoryView((state) => state.rows);
-  const getRowIndexByLocator = useDirectoryView((state) => state.getRowIndexByLocator);
-  const activeLocator = useDirectoryView((state) => state.activeLocator);
-  const viewportCommand = useDirectoryView((state) => state.viewportCommand);
+  const listingStore = useDirectoryListingStore();
+  const rows = useDirectoryListing((state) => state.rows);
+  const getRowIndexByLocator = useDirectoryListing((state) => state.getRowIndexByLocator);
+  const activeLocator = useDirectoryListing((state) => state.activeLocator);
+  const viewportCommand = useDirectoryListing((state) => state.viewportCommand);
   const drag = useDirectoryDrag({
     blocked: loadingWithoutEntries || hasError || interactionBlocked,
   });
@@ -141,7 +141,7 @@ export function DirectoryTable({
       canSort,
       pinnedLocators,
       viewportCommand,
-      onViewportCommandHandled: viewStore.getState().clearViewportCommand,
+      onViewportCommandHandled: listingStore.getState().clearViewportCommand,
     });
   const { onFocus, onKeyDown } = useDirectoryKeyboardNavigation({
     tableRef,

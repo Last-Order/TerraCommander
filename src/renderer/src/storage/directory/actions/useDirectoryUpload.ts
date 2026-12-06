@@ -7,7 +7,7 @@ import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-
 import type { PasteEntriesResponse } from '@shared/tasks';
 import { useCurrentDirectory } from '../current-directory-context';
 import type { DirectoryTransferConflictModal } from '../modals/DirectoryEntryModals';
-import { useDirectoryViewStore } from '../state/directory-view-context';
+import { useDirectoryListingStore } from '../state/directory-listing-context';
 import {
   buildLocalPathsDropRequest,
   canDropLocalFilesIntoDirectory,
@@ -41,7 +41,7 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
   const { t } = useTranslation(['storage', 'errors']);
   const { directoryEffects, onAuthRequired } = useStorageWorkspace();
   const queue = useStorageTaskQueue();
-  const viewStore = useDirectoryViewStore();
+  const listingStore = useDirectoryListingStore();
   const {
     ref: parent,
     provider,
@@ -77,7 +77,7 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
     if (activeDropTarget?.kind !== 'folder') return;
     const locator = activeDropTarget.entry.ref.locator;
     const syncFolderTarget = () => {
-      const state = viewStore.getState();
+      const state = listingStore.getState();
       const index = state.getRowIndexByLocator().get(locator);
       const row = index !== undefined ? state.rows[index] : undefined;
       const next: LocalFileDropTarget | null =
@@ -86,13 +86,13 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
           : null;
       setDropTarget((current) => (isSameLocalFileDropTarget(current, next) ? current : next));
     };
-    const unsubscribeView = viewStore.subscribe(syncFolderTarget);
+    const unsubscribeListing = listingStore.subscribe(syncFolderTarget);
     const unsubscribeBusy = directoryEffects.subscribeBusy(syncFolderTarget);
     return () => {
-      unsubscribeView();
+      unsubscribeListing();
       unsubscribeBusy();
     };
-  }, [activeDropTarget, viewStore, directoryEffects]);
+  }, [activeDropTarget, listingStore, directoryEffects]);
 
   const handleFailure = (failure: unknown) => {
     const code = errorKey(failure);
@@ -167,7 +167,7 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
   const resolveDropTarget = (target: EventTarget | null): LocalFileDropTarget | null => {
     const rowElement = closestRowElement(target);
     const hoveredRow = rowElement
-      ? viewStore.getState().rows[Number(rowElement.dataset.index)]
+      ? listingStore.getState().rows[Number(rowElement.dataset.index)]
       : undefined;
     return resolveLocalFileDropTarget({
       hoveredRow,

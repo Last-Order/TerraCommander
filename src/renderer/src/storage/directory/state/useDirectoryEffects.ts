@@ -19,14 +19,3 @@ export function useSelectionBusy(entries: readonly Entry[]): boolean {
     directoryEffects.hasBusyEntries(entries),
   );
 }
-
-export function useDirectoryRenames(parent: EntryRef): ReadonlyMap<string, string> {
-  const { directoryEffects } = useStorageWorkspace();
-  const { connectionId, spaceId, locator } = parent;
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      directoryEffects.subscribeDirectoryRenames({ connectionId, spaceId, locator }, listener),
-    [directoryEffects, connectionId, spaceId, locator],
-  );
-  return useSyncExternalStore(subscribe, () => directoryEffects.getDirectoryRenames(parent));
-}
