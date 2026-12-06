@@ -19,7 +19,6 @@ interface UseDirectoryVirtualizerOptions {
   rows: readonly DirectoryRow[];
   getRowIndexByLocator: () => ReadonlyMap<string, number>;
   scrollElement: HTMLDivElement | null;
-  canSort: boolean;
   pinnedLocators: readonly string[];
   viewportCommand: DirectoryViewportCommand | null;
   onViewportCommandHandled: (seq: number) => void;
@@ -29,7 +28,6 @@ export function useDirectoryVirtualizer({
   rows,
   getRowIndexByLocator,
   scrollElement,
-  canSort,
   pinnedLocators,
   viewportCommand,
   onViewportCommandHandled,
@@ -99,25 +97,42 @@ export function useDirectoryVirtualizer({
     const scroll = scrollElement;
     if (!enabled || !table?.tHead || !scroll) return;
 
+    const header = table.tHead;
     const measureOffset = () => {
       setScrollMargin(
-        table.tHead!.getBoundingClientRect().bottom -
+        header.getBoundingClientRect().bottom -
           scroll.getBoundingClientRect().top +
           scroll.scrollTop,
       );
       syncScrollPadding();
     };
+
+    const resizeObserver = new ResizeObserver(measureOffset);
+    const observeTargets = () => {
+      resizeObserver.disconnect();
+      resizeObserver.observe(scroll);
+      resizeObserver.observe(header);
+      // Siblings above the table can change the list's offset without resizing the viewport.
+      for (const sibling of scroll.children) {
+        if (sibling === table) break;
+        resizeObserver.observe(sibling);
+      }
+    };
+
+    observeTargets();
     measureOffset();
-    const observer = new ResizeObserver(measureOffset);
-    observer.observe(scroll);
-    observer.observe(table.tHead);
-    // Alerts above the table can change the list's offset without resizing the viewport.
-    for (const sibling of scroll.children) {
-      if (sibling === table) break;
-      observer.observe(sibling);
-    }
-    return () => observer.disconnect();
-  }, [enabled, rows, scrollElement, canSort, syncScrollPadding]);
+
+    const mutationObserver = new MutationObserver(() => {
+      observeTargets();
+      measureOffset();
+    });
+    mutationObserver.observe(scroll, { childList: true });
+
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver.disconnect();
+    };
+  }, [enabled, scrollElement, syncScrollPadding]);
 
   useLayoutEffect(() => {
     if (viewportCommand === null) return;

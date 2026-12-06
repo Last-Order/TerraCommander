@@ -138,7 +138,6 @@ export function DirectoryTable({
       rows,
       getRowIndexByLocator,
       scrollElement,
-      canSort,
       pinnedLocators,
       viewportCommand,
       onViewportCommandHandled: listingStore.getState().clearViewportCommand,

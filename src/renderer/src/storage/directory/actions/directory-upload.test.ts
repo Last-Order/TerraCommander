@@ -6,9 +6,7 @@ import {
   buildLocalPathsDropRequest,
   canDropLocalFilesIntoDirectory,
   hasExternalFileDrag,
-  isSameLocalFileDropTarget,
   resolveLocalFileDropTarget,
-  type LocalFileDropTarget,
 } from './directory-upload';
 
 function ref(locator: string, overrides: Partial<EntryRef> = {}): EntryRef {
@@ -173,27 +171,6 @@ describe('resolveLocalFileDropTarget', () => {
         disabled: true,
       }),
     ).toBeNull();
-  });
-});
-
-describe('isSameLocalFileDropTarget', () => {
-  it('compares null, current-directory, and folder targets accurately', () => {
-    const dirA = entry('dir-a', 'directory', {}, 'A');
-    const dirB = entry('dir-b', 'directory', {}, 'B');
-    const current: LocalFileDropTarget = { kind: 'current-directory' };
-    const folderA: LocalFileDropTarget = { kind: 'folder', entry: dirA, name: 'A' };
-    const folderARenamed: LocalFileDropTarget = { kind: 'folder', entry: dirA, name: 'A2' };
-    const folderB: LocalFileDropTarget = { kind: 'folder', entry: dirB, name: 'B' };
-
-    expect(isSameLocalFileDropTarget(null, null)).toBe(true);
-    expect(isSameLocalFileDropTarget(current, { kind: 'current-directory' })).toBe(true);
-    expect(isSameLocalFileDropTarget(folderA, { kind: 'folder', entry: dirA, name: 'A' })).toBe(
-      true,
-    );
-    expect(isSameLocalFileDropTarget(folderA, folderARenamed)).toBe(false);
-    expect(isSameLocalFileDropTarget(folderA, folderB)).toBe(false);
-    expect(isSameLocalFileDropTarget(folderA, current)).toBe(false);
-    expect(isSameLocalFileDropTarget(current, null)).toBe(false);
   });
 });
 

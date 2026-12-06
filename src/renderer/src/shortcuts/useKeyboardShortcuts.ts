@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
 export interface KeyboardShortcut {
   key: string;
@@ -30,24 +30,24 @@ function isEditable(target: EventTarget | null) {
 
 /** Window shortcuts reserve matching keys while disabled, repeating, or behind a modal. */
 export function useKeyboardShortcuts(shortcuts: readonly KeyboardShortcut[]) {
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const shortcut = shortcuts.find((binding) => matchesShortcut(event, binding));
+    if (!shortcut || (!shortcut.allowInEditable && isEditable(event.target))) return;
+
+    event.preventDefault();
+    if (
+      shortcut.enabled === false ||
+      event.repeat ||
+      document.querySelector('[aria-modal="true"], dialog[open]')
+    ) {
+      return;
+    }
+    shortcut.onTrigger(event);
+  });
+
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      const shortcut = shortcuts.find((binding) => matchesShortcut(event, binding));
-      if (!shortcut || (!shortcut.allowInEditable && isEditable(event.target))) return;
-
-      event.preventDefault();
-      if (
-        shortcut.enabled === false ||
-        event.repeat ||
-        document.querySelector('[aria-modal="true"], dialog[open]')
-      ) {
-        return;
-      }
-      shortcut.onTrigger(event);
-    };
-
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shortcuts]);
+  }, []);
 }

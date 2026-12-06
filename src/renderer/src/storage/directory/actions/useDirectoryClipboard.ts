@@ -31,17 +31,16 @@ export function useDirectoryClipboard({ blocked }: DirectoryClipboardOptions) {
   const clipboard = useStorageClipboard((state) => state.clipboard);
   const setClipboard = useStorageClipboard((state) => state.setClipboard);
   const [pasteConflict, setPasteConflict] = useState<PasteConflictState | null>(null);
-  const pasteConflictIdRef = useRef<string | null>(null);
+  const activeRef = useRef(true);
+  const pendingConfirmationIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    pasteConflictIdRef.current = pasteConflict?.confirmationId ?? null;
-  }, [pasteConflict]);
-
-  useEffect(() => {
+    activeRef.current = true;
     return () => {
-      const pendingId = pasteConflictIdRef.current;
+      activeRef.current = false;
+      const pendingId = pendingConfirmationIdRef.current;
+      pendingConfirmationIdRef.current = null;
       if (pendingId !== null) {
-        pasteConflictIdRef.current = null;
         void queue.cancelTransferConfirmation(pendingId).catch(() => {});
       }
     };
@@ -99,6 +98,14 @@ export function useDirectoryClipboard({ blocked }: DirectoryClipboardOptions) {
         targetDirectoryPath: directoryPath,
         targetAncestors,
       });
+      if (!activeRef.current) {
+        if (response.status === 'conflict') {
+          void queue.cancelTransferConfirmation(response.confirmationId).catch(() => {});
+        } else if (response.status === 'started' && clipboard.mode === 'cut') {
+          setClipboard(null);
+        }
+        return;
+      }
       if (response.status === 'rejected') {
         const notice = {
           'self-containment': { color: 'red', message: t('pasteSelfContainmentError') },
@@ -109,6 +116,11 @@ export function useDirectoryClipboard({ blocked }: DirectoryClipboardOptions) {
         return;
       }
       if (response.status === 'conflict') {
+        const previousId = pendingConfirmationIdRef.current;
+        if (previousId !== null && previousId !== response.confirmationId) {
+          void queue.cancelTransferConfirmation(previousId).catch(() => {});
+        }
+        pendingConfirmationIdRef.current = response.confirmationId;
         setPasteConflict({
           confirmationId: response.confirmationId,
           conflicts: response.conflicts,
@@ -119,28 +131,36 @@ export function useDirectoryClipboard({ blocked }: DirectoryClipboardOptions) {
         setClipboard(null);
       }
     } catch (caught) {
-      handlePasteError(caught);
+      if (activeRef.current) handlePasteError(caught);
     }
   };
 
   const confirmPasteConflict = () => {
-    if (!pasteConflict) return;
+    if (!pasteConflict || pasteConflict.busy) return;
     const { confirmationId, clearClipboardOnConfirm } = pasteConflict;
+    pendingConfirmationIdRef.current = null;
     setPasteConflict((current) => (current ? { ...current, busy: true } : null));
     void queue
       .confirmTransfer(confirmationId)
       .then(() => {
         if (clearClipboardOnConfirm) setClipboard(null);
       })
-      .catch(handlePasteError)
-      .finally(() => setPasteConflict(null));
+      .catch((caught: unknown) => {
+        if (activeRef.current) handlePasteError(caught);
+      })
+      .finally(() => {
+        if (activeRef.current) setPasteConflict(null);
+      });
   };
 
   const cancelPasteConflict = () => {
     if (!pasteConflict) return;
-    const id = pasteConflict.confirmationId;
+    const { confirmationId } = pasteConflict;
+    if (pendingConfirmationIdRef.current === confirmationId) {
+      pendingConfirmationIdRef.current = null;
+    }
     setPasteConflict(null);
-    void queue.cancelTransferConfirmation(id).catch(() => {});
+    void queue.cancelTransferConfirmation(confirmationId).catch(() => {});
   };
 
   const pasteConflictModal: DirectoryPasteConflictModal | null = pasteConflict

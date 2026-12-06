@@ -1,5 +1,5 @@
 import { VisuallyHidden } from '@mantine/core';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entry } from '@shared/storage';
 import { DirectoryContextMenu } from './actions/DirectoryContextMenu';
@@ -49,17 +49,6 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
   const loadingWithoutEntries = phase === 'loading' && entries.size === 0;
   const canSort = snapshot !== undefined && !loading;
   const hasError = error !== null;
-
-  useEffect(() => {
-    if (!scrollElement) return;
-    const clearOnBlankClick = (event: MouseEvent) => {
-      if (event.ctrlKey || event.shiftKey || event.metaKey) return;
-      if (!isDirectoryBlankTarget(event.target)) return;
-      listingStore.getState().selectOnly(null);
-    };
-    scrollElement.addEventListener('click', clearOnBlankClick);
-    return () => scrollElement.removeEventListener('click', clearOnBlankClick);
-  }, [scrollElement, listingStore]);
 
   const selectedEntries = useSelectedEntries();
 
@@ -147,6 +136,7 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
         </VisuallyHidden>
       )}
       <DirectoryUploadDropZone upload={upload}>
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Blank-area click clears selection; this scroll container is not an interactive control. */}
         <div
           ref={setScrollElement}
           className={
@@ -155,6 +145,11 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
               : classes.directoryContents
           }
           aria-busy={loadingWithoutEntries}
+          onClick={(event) => {
+            if (event.ctrlKey || event.shiftKey || event.metaKey) return;
+            if (!isDirectoryBlankTarget(event.target)) return;
+            listingStore.getState().selectOnly(null);
+          }}
           onContextMenu={(event) => {
             if (!isDirectoryBlankTarget(event.target)) return;
             if (loadingWithoutEntries || error !== null) return;

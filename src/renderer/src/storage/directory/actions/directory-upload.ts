@@ -1,4 +1,4 @@
-import { entryKey, type Entry, type EntryRef } from '@shared/storage';
+import type { Entry, EntryRef } from '@shared/storage';
 import type { TransferFromLocalPathsRequest } from '@shared/tasks';
 import type { DirectoryRow } from '../directory-types';
 import { hasDirectoryEntryDrag } from '../table/directory-drag';
@@ -43,20 +43,6 @@ export function resolveLocalFileDropTarget({
     };
   }
   return canDropInCurrentDirectory ? { kind: 'current-directory' } : null;
-}
-
-export function isSameLocalFileDropTarget(
-  left: LocalFileDropTarget | null,
-  right: LocalFileDropTarget | null,
-): boolean {
-  if (left === right) return true;
-  if (!left || !right || left.kind !== right.kind) return false;
-  if (left.kind === 'current-directory') return true;
-  return (
-    right.kind === 'folder' &&
-    entryKey(left.entry.ref) === entryKey(right.entry.ref) &&
-    left.name === right.name
-  );
 }
 
 export function buildLocalPathsDropRequest({

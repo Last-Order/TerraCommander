@@ -1,10 +1,11 @@
 import { notifications } from '@mantine/notifications';
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useKeyboardShortcuts } from '@renderer/shortcuts/useKeyboardShortcuts';
 import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context';
 import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
+import { useDirectoryListingStore } from '../state/directory-listing-context';
 import type { DirectoryListingPhase } from '../state/directory-listing-store';
 import type { EntryCapabilities } from '../state/entry-capabilities';
 import type { DirectoryBlankActions } from './DirectoryContextMenu';
@@ -59,6 +60,8 @@ export function useDirectoryCommands({
   const { t } = useTranslation('storage');
   const { directoryEffects } = useStorageWorkspace();
   const { canCreateDirectory } = useCurrentDirectory();
+  const listingStore = useDirectoryListingStore();
+  const clearLoadingNotice = useRef<(() => void) | null>(null);
   const loading = phase === 'loading' || phase === 'refreshing';
   const hasError = phase === 'error';
 
@@ -69,22 +72,34 @@ export function useDirectoryCommands({
 
   const reload = runAfterClosingMenu(refresh);
 
+  const showSelectAllLoadingNotice = () => {
+    clearLoadingNotice.current?.();
+    const unsubscribe = listingStore.subscribe((state) => {
+      if (state.phase !== 'ready') return;
+      clearLoadingNotice.current?.();
+      notifications.hide(selectAllLoadingNotification);
+    });
+    const cleanup = () => {
+      unsubscribe();
+      if (clearLoadingNotice.current === cleanup) clearLoadingNotice.current = null;
+    };
+    clearLoadingNotice.current = cleanup;
+    notifications.show({
+      id: selectAllLoadingNotification,
+      color: 'yellow',
+      message: t('selectAllWhileLoading'),
+      onClose: cleanup,
+    });
+  };
+
   const selectAllEntries = () => {
     if (phase === 'ready') {
       menu.closeMenu();
       selectAll();
     } else if (loading) {
-      notifications.show({
-        id: selectAllLoadingNotification,
-        color: 'yellow',
-        message: t('selectAllWhileLoading'),
-      });
+      showSelectAllLoadingNotice();
     }
   };
-
-  useEffect(() => {
-    if (phase === 'ready') notifications.hide(selectAllLoadingNotification);
-  }, [phase]);
 
   const createDirectoryEnabled = canCreateDirectory && !loading && !hasError;
   const openCreateDirectory = () => {

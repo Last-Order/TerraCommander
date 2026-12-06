@@ -6,13 +6,14 @@ import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context
 import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-context';
 import type { PasteEntriesResponse } from '@shared/tasks';
 import { useCurrentDirectory } from '../current-directory-context';
+import type { DirectoryRow } from '../directory-types';
 import type { DirectoryTransferConflictModal } from '../modals/DirectoryEntryModals';
-import { useDirectoryListingStore } from '../state/directory-listing-context';
+import { useDirectoryListing, useDirectoryListingStore } from '../state/directory-listing-context';
+import { useEntryBusy } from '../state/useDirectoryEffects';
 import {
   buildLocalPathsDropRequest,
   canDropLocalFilesIntoDirectory,
   hasExternalFileDrag,
-  isSameLocalFileDropTarget,
   resolveLocalFileDropTarget,
   type LocalFileDropTarget,
 } from './directory-upload';
@@ -27,6 +28,55 @@ interface UploadConflictState {
   confirmationId: string;
   conflicts?: readonly string[] | undefined;
   busy: boolean;
+}
+
+type HoveredDropTarget = { kind: 'current-directory' } | { kind: 'folder'; locator: string };
+
+function toHoveredDropTarget(target: LocalFileDropTarget | null): HoveredDropTarget | null {
+  if (target === null) return null;
+  if (target.kind === 'current-directory') return target;
+  return { kind: 'folder', locator: target.entry.ref.locator };
+}
+
+function isSameHoveredDropTarget(
+  left: HoveredDropTarget | null,
+  right: HoveredDropTarget | null,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.kind !== right.kind) return false;
+  return (
+    left.kind === 'current-directory' || (right.kind === 'folder' && left.locator === right.locator)
+  );
+}
+
+function resolveActiveDropTarget({
+  hoveredTarget,
+  hoveredFolderRow,
+  hoveredFolderBusy,
+  canDropLocalFiles,
+  disabled,
+}: {
+  hoveredTarget: HoveredDropTarget | null;
+  hoveredFolderRow: DirectoryRow | undefined;
+  hoveredFolderBusy: boolean;
+  canDropLocalFiles: boolean;
+  disabled: boolean;
+}): LocalFileDropTarget | null {
+  if (disabled || hoveredTarget === null) return null;
+  if (hoveredTarget.kind === 'current-directory') {
+    return canDropLocalFiles ? hoveredTarget : null;
+  }
+  if (
+    !hoveredFolderRow ||
+    !canDropLocalFilesIntoDirectory(hoveredFolderRow.entry, () => hoveredFolderBusy)
+  ) {
+    return null;
+  }
+  return {
+    kind: 'folder',
+    entry: hoveredFolderRow.entry,
+    name: hoveredFolderRow.name,
+  };
 }
 
 function closestRowElement(target: EventTarget | null): HTMLTableRowElement | null {
@@ -50,49 +100,39 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
     canDropLocalFiles,
   } = useCurrentDirectory();
   const [pending, setPending] = useState(false);
-  const [dropTarget, setDropTarget] = useState<LocalFileDropTarget | null>(null);
+  const [hoveredTarget, setHoveredTarget] = useState<HoveredDropTarget | null>(null);
   const [conflict, setConflict] = useState<UploadConflictState | null>(null);
-  const conflictIdRef = useRef<string | null>(null);
+  const activeRef = useRef(true);
+  const pendingConfirmationIdRef = useRef<string | null>(null);
   const disabled = blocked || pending;
-  const activeDropTarget =
-    disabled || (dropTarget?.kind === 'current-directory' && !canDropLocalFiles)
-      ? null
-      : dropTarget;
+
+  const hoveredFolderLocator =
+    !disabled && hoveredTarget?.kind === 'folder' ? hoveredTarget.locator : null;
+  const hoveredFolderRow = useDirectoryListing((state) => {
+    if (hoveredFolderLocator === null) return undefined;
+    const index = state.getRowIndexByLocator().get(hoveredFolderLocator);
+    return index !== undefined ? state.rows[index] : undefined;
+  });
+  const hoveredFolderBusy = useEntryBusy(hoveredFolderRow?.entry.ref);
+  const activeDropTarget = resolveActiveDropTarget({
+    hoveredTarget,
+    hoveredFolderRow,
+    hoveredFolderBusy,
+    canDropLocalFiles,
+    disabled,
+  });
 
   useEffect(() => {
-    conflictIdRef.current = conflict?.confirmationId ?? null;
-  }, [conflict]);
-
-  useEffect(() => {
+    activeRef.current = true;
     return () => {
-      const pendingId = conflictIdRef.current;
+      activeRef.current = false;
+      const pendingId = pendingConfirmationIdRef.current;
+      pendingConfirmationIdRef.current = null;
       if (pendingId !== null) {
-        conflictIdRef.current = null;
         void queue.cancelTransferConfirmation(pendingId).catch(() => {});
       }
     };
   }, [queue]);
-
-  useEffect(() => {
-    if (activeDropTarget?.kind !== 'folder') return;
-    const locator = activeDropTarget.entry.ref.locator;
-    const syncFolderTarget = () => {
-      const state = listingStore.getState();
-      const index = state.getRowIndexByLocator().get(locator);
-      const row = index !== undefined ? state.rows[index] : undefined;
-      const next: LocalFileDropTarget | null =
-        row && canDropLocalFilesIntoDirectory(row.entry, (ref) => directoryEffects.isBusy(ref))
-          ? { kind: 'folder', entry: row.entry, name: row.name }
-          : null;
-      setDropTarget((current) => (isSameLocalFileDropTarget(current, next) ? current : next));
-    };
-    const unsubscribeListing = listingStore.subscribe(syncFolderTarget);
-    const unsubscribeBusy = directoryEffects.subscribeBusy(syncFolderTarget);
-    return () => {
-      unsubscribeListing();
-      unsubscribeBusy();
-    };
-  }, [activeDropTarget, listingStore, directoryEffects]);
 
   const handleFailure = (failure: unknown) => {
     const code = errorKey(failure);
@@ -110,6 +150,12 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
     setPending(true);
     try {
       const response = await run();
+      if (!activeRef.current) {
+        if (response.status === 'conflict') {
+          void queue.cancelTransferConfirmation(response.confirmationId).catch(() => {});
+        }
+        return;
+      }
       if (response.status === 'rejected') {
         const message = {
           'self-containment': t('pasteSelfContainmentError'),
@@ -124,6 +170,11 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
         return;
       }
       if (response.status === 'conflict') {
+        const previousId = pendingConfirmationIdRef.current;
+        if (previousId !== null && previousId !== response.confirmationId) {
+          void queue.cancelTransferConfirmation(previousId).catch(() => {});
+        }
+        pendingConfirmationIdRef.current = response.confirmationId;
         setConflict({
           confirmationId: response.confirmationId,
           conflicts: response.conflicts,
@@ -131,25 +182,33 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
         });
       }
     } catch (failure) {
-      handleFailure(failure);
+      if (activeRef.current) handleFailure(failure);
     } finally {
-      setPending(false);
+      if (activeRef.current) setPending(false);
     }
   };
 
   const confirmConflict = () => {
-    if (!conflict) return;
+    if (!conflict || conflict.busy) return;
     const { confirmationId } = conflict;
+    pendingConfirmationIdRef.current = null;
     setConflict((current) => (current ? { ...current, busy: true } : null));
     void queue
       .confirmTransfer(confirmationId)
-      .catch(handleFailure)
-      .finally(() => setConflict(null));
+      .catch((failure: unknown) => {
+        if (activeRef.current) handleFailure(failure);
+      })
+      .finally(() => {
+        if (activeRef.current) setConflict(null);
+      });
   };
 
   const cancelConflict = () => {
     if (!conflict) return;
     const { confirmationId } = conflict;
+    if (pendingConfirmationIdRef.current === confirmationId) {
+      pendingConfirmationIdRef.current = null;
+    }
     setConflict(null);
     void queue.cancelTransferConfirmation(confirmationId).catch(() => {});
   };
@@ -177,8 +236,11 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
     });
   };
 
-  const updateDropTarget = (next: LocalFileDropTarget | null) => {
-    setDropTarget((current) => (isSameLocalFileDropTarget(current, next) ? current : next));
+  const updateHoveredTarget = (next: LocalFileDropTarget | null) => {
+    const nextHovered = toHoveredDropTarget(next);
+    setHoveredTarget((current) =>
+      isSameHoveredDropTarget(current, nextHovered) ? current : nextHovered,
+    );
   };
 
   const dropZoneProps = {
@@ -187,19 +249,19 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
       event.preventDefault();
       const target = resolveDropTarget(event.target);
       event.dataTransfer.dropEffect = target ? 'copy' : 'none';
-      updateDropTarget(target);
+      updateHoveredTarget(target);
     },
     onDragOver: (event: DragEvent<HTMLElement>) => {
       if (!hasExternalFileDrag(event.dataTransfer.types)) return;
       event.preventDefault();
       const target = resolveDropTarget(event.target);
       event.dataTransfer.dropEffect = target ? 'copy' : 'none';
-      updateDropTarget(target);
+      updateHoveredTarget(target);
     },
     onDragLeave: (event: DragEvent<HTMLElement>) => {
       const { currentTarget, relatedTarget } = event;
       if (!(relatedTarget instanceof Node && currentTarget.contains(relatedTarget))) {
-        setDropTarget(null);
+        setHoveredTarget(null);
       }
     },
     onDrop: (event: DragEvent<HTMLElement>) => {
@@ -207,7 +269,7 @@ export function useDirectoryUpload({ blocked }: DirectoryUploadOptions) {
       event.preventDefault();
       event.stopPropagation();
       const target = resolveDropTarget(event.target);
-      setDropTarget(null);
+      setHoveredTarget(null);
       if (!target) return;
       const paths = Array.from(event.dataTransfer.files)
         .map((file) => queue.getPathForFile(file))
