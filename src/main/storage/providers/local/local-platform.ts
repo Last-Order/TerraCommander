@@ -1,14 +1,5 @@
 import { posix, win32 } from 'node:path';
 
-export interface LocalPlatform {
-  readonly isWindows: boolean;
-  readonly caseSensitive: boolean;
-  isValidEntryName(name: string): boolean;
-  isValidLocatorSegment(segment: string): boolean;
-  isSubpath(parentPath: string, childPath: string): boolean;
-  isSameOrSubpath(parentPath: string, childPath: string): boolean;
-}
-
 const windowsInvalidNameChars = /[<>:"\\|?*]/;
 const windowsTrailingDotOrSpace = /[. ]$/;
 const windowsReservedName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
@@ -21,69 +12,51 @@ function hasControlCharacter(value: string): boolean {
   return false;
 }
 
-export function createLocalPlatform(platform: NodeJS.Platform = process.platform): LocalPlatform {
-  const isWindows = platform === 'win32';
-  const caseSensitive = platform !== 'win32' && platform !== 'darwin';
-  const pathOps = isWindows ? win32 : posix;
-  const relativePath = (parentPath: string, childPath: string): string => {
-    const parent = caseSensitive ? parentPath : parentPath.toLowerCase();
-    const child = caseSensitive ? childPath : childPath.toLowerCase();
-    return pathOps.relative(parent, child);
-  };
-  return {
-    isWindows,
-    caseSensitive,
-    isValidEntryName(name: string): boolean {
-      if (
-        !name.trim() ||
-        name === '.' ||
-        name === '..' ||
-        name.includes('/') ||
-        name.includes('\0')
-      ) {
-        return false;
-      }
-      if (!isWindows) return true;
-      return !(
-        windowsInvalidNameChars.test(name) ||
-        windowsTrailingDotOrSpace.test(name) ||
-        hasControlCharacter(name) ||
-        windowsReservedName.test(name)
-      );
-    },
-    isValidLocatorSegment(segment: string): boolean {
-      if (
-        !segment ||
-        segment === '.' ||
-        segment === '..' ||
-        segment.includes('/') ||
-        segment.includes('\0')
-      ) {
-        return false;
-      }
-      if (!isWindows) return true;
-      return !windowsInvalidLocatorChars.test(segment);
-    },
-    isSubpath(parentPath: string, childPath: string): boolean {
-      const rel = relativePath(parentPath, childPath);
-      return (
-        rel !== '' &&
-        rel !== '..' &&
-        !rel.startsWith(`..${pathOps.sep}`) &&
-        !pathOps.isAbsolute(rel)
-      );
-    },
-    isSameOrSubpath(parentPath: string, childPath: string): boolean {
-      const rel = relativePath(parentPath, childPath);
-      return (
-        rel === '' ||
-        (rel !== '..' && !rel.startsWith(`..${pathOps.sep}`) && !pathOps.isAbsolute(rel))
-      );
-    },
-  };
+export function isWindowsPlatform(): boolean {
+  return process.platform === 'win32';
 }
 
-export const defaultLocalPlatform = createLocalPlatform();
+export function isLocalCaseSensitive(): boolean {
+  return process.platform !== 'win32' && process.platform !== 'darwin';
+}
+
+export function isValidLocalEntryName(name: string): boolean {
+  if (!name.trim() || name === '.' || name === '..' || name.includes('/') || name.includes('\0')) {
+    return false;
+  }
+  if (!isWindowsPlatform()) return true;
+  return !(
+    windowsInvalidNameChars.test(name) ||
+    windowsTrailingDotOrSpace.test(name) ||
+    hasControlCharacter(name) ||
+    windowsReservedName.test(name)
+  );
+}
+
+export function isValidLocalLocatorSegment(segment: string): boolean {
+  if (
+    !segment ||
+    segment === '.' ||
+    segment === '..' ||
+    segment.includes('/') ||
+    segment.includes('\0')
+  ) {
+    return false;
+  }
+  if (!isWindowsPlatform()) return true;
+  return !windowsInvalidLocatorChars.test(segment);
+}
+
+export function isSameOrSubpath(parentPath: string, childPath: string): boolean {
+  const pathOps = isWindowsPlatform() ? win32 : posix;
+  const caseSensitive = isLocalCaseSensitive();
+  const parent = caseSensitive ? parentPath : parentPath.toLowerCase();
+  const child = caseSensitive ? childPath : childPath.toLowerCase();
+  const rel = pathOps.relative(parent, child);
+  return (
+    rel === '' || (rel !== '..' && !rel.startsWith(`..${pathOps.sep}`) && !pathOps.isAbsolute(rel))
+  );
+}
 
 export function splitLocalLocator(locator: string): string[] {
   return locator === '.' ? [] : locator.split('/');

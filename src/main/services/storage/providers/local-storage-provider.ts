@@ -1,13 +1,12 @@
 import {
   inspectLocalTransfer,
   localAdapterFactory,
-  localSpaceSemanticsFor,
+  localSpaceSemantics,
 } from '@main/storage/providers/local/local-adapter';
 import {
-  defaultLocalPlatform,
-  type LocalPlatform,
+  isLocalCaseSensitive,
+  isValidLocalEntryName,
 } from '@main/storage/providers/local/local-platform';
-import { listLocalVolumes } from '@main/storage/providers/local/local-volumes';
 import type { StorageProviderIntegration } from '../storage-provider';
 
 /** Internal singleton connection identifier for the built-in local storage provider. */
@@ -17,10 +16,7 @@ function isValidLocalStoredSpace({ locator }: { id: string; locator?: string }):
   return locator === '.';
 }
 
-export function createLocalStorageProvider(
-  volumes: typeof listLocalVolumes = listLocalVolumes,
-  platform: LocalPlatform = defaultLocalPlatform,
-): StorageProviderIntegration {
+export function createLocalStorageProvider(): StorageProviderIntegration {
   return {
     provider: 'local',
     authMode: 'none',
@@ -40,16 +36,16 @@ export function createLocalStorageProvider(
         spaces,
       }),
     },
-    spaceSemantics: localSpaceSemanticsFor(platform),
-    createAdapterFactory: () => localAdapterFactory(volumes, platform),
+    spaceSemantics: localSpaceSemantics(),
+    createAdapterFactory: () => localAdapterFactory(),
     validateStoredSpace: isValidLocalStoredSpace,
-    validateEntryName: (name) => platform.isValidEntryName(name),
+    validateEntryName: (name) => isValidLocalEntryName(name),
     canonicalEntryKey: (ref) => {
-      const locator = platform.caseSensitive ? ref.locator : ref.locator.toLowerCase();
+      const locator = isLocalCaseSensitive() ? ref.locator : ref.locator.toLowerCase();
       return `local:${ref.spaceId}:${locator}`;
     },
     inspectTransfer(target, sources, mode, context) {
-      return inspectLocalTransfer(target, sources, mode, volumes, platform, context?.signal);
+      return inspectLocalTransfer(target, sources, mode, context?.signal);
     },
   };
 }

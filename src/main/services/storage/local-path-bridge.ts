@@ -3,34 +3,28 @@ import { access, lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, normalize, posix, relative, resolve, sep } from 'node:path';
 import { StorageError, throwIfAborted } from '@main/storage/core/errors';
 import { localSpace } from '@main/storage/providers/local/local-adapter';
-import {
-  defaultLocalPlatform,
-  type LocalPlatform,
-} from '@main/storage/providers/local/local-platform';
+import { isSameOrSubpath } from '@main/storage/providers/local/local-platform';
 import { listLocalVolumes } from '@main/storage/providers/local/local-volumes';
 import { entryKey, type Entry, type EntryRef } from '@shared/storage';
 import { internalLocalConnectionId } from './providers/local-storage-provider';
 import type { StorageEntryOperations } from './storage-entry-operations';
 import type { StorageSpaceCatalog } from './storage-spaces';
 
-export interface ResolvedLocalDirectory {
+interface ResolvedLocalDirectory {
   readonly ref: EntryRef;
   readonly entry: Entry;
   readonly canonicalPath: string;
 }
 
-export interface ResolvedLocalPathGroup {
+interface ResolvedLocalPathGroup {
   readonly parent: EntryRef;
   readonly parentDisplayPath: string;
   readonly entries: Entry[];
 }
 
-export interface LocalPathBridgeOptions {
+interface LocalPathBridgeOptions {
   readonly spaces: Pick<StorageSpaceCatalog, 'ensureDiscovered'>;
   readonly operations: Pick<StorageEntryOperations, 'statEntry'>;
-  readonly listVolumes?: typeof listLocalVolumes | undefined;
-  readonly platform?: LocalPlatform | undefined;
-  readonly connectionId?: string | undefined;
 }
 
 function mapPathError(error: unknown): never {
@@ -55,16 +49,12 @@ function toLocator(volumePath: string, fullPath: string): string {
   return segments.length > 0 ? posix.join(...segments) : '.';
 }
 
-function findMatchingVolume(
-  targetPath: string,
-  volumes: readonly string[],
-  platform: LocalPlatform,
-): string | undefined {
+function findMatchingVolume(targetPath: string, volumes: readonly string[]): string | undefined {
   const normalizedTarget = normalize(targetPath);
   let best: string | undefined;
   for (const volume of volumes) {
     const normalizedVolume = normalize(volume);
-    if (!platform.isSameOrSubpath(normalizedVolume, normalizedTarget)) continue;
+    if (!isSameOrSubpath(normalizedVolume, normalizedTarget)) continue;
     if (!best || normalizedVolume.length > best.length) {
       best = normalizedVolume;
     }
@@ -77,15 +67,7 @@ function findMatchingVolume(
  * into ordinary local EntryRefs while silently discovering volumes without mutating sidebar selections.
  */
 export class LocalPathBridge {
-  private readonly connectionId: string;
-  private readonly listVolumes: typeof listLocalVolumes;
-  private readonly platform: LocalPlatform;
-
-  constructor(private readonly options: LocalPathBridgeOptions) {
-    this.connectionId = options.connectionId ?? internalLocalConnectionId;
-    this.listVolumes = options.listVolumes ?? listLocalVolumes;
-    this.platform = options.platform ?? defaultLocalPlatform;
-  }
+  constructor(private readonly options: LocalPathBridgeOptions) {}
 
   async resolveDirectory(inputPath: string, signal?: AbortSignal): Promise<ResolvedLocalDirectory> {
     throwIfAborted(signal);
@@ -170,23 +152,23 @@ export class LocalPathBridge {
   }
 
   private async pathToRef(targetPath: string, signal?: AbortSignal): Promise<EntryRef> {
-    await this.options.spaces.ensureDiscovered(this.connectionId);
-    let volumes = await this.listVolumes(signal);
+    await this.options.spaces.ensureDiscovered(internalLocalConnectionId);
+    let volumes = await listLocalVolumes(signal);
     throwIfAborted(signal);
-    let matchedVolume = findMatchingVolume(targetPath, volumes, this.platform);
+    let matchedVolume = findMatchingVolume(targetPath, volumes);
     if (!matchedVolume) {
       // Retry once after refreshing volumes in case a newly mounted drive was selected.
-      await this.options.spaces.ensureDiscovered(this.connectionId, true);
-      volumes = await this.listVolumes(signal);
+      await this.options.spaces.ensureDiscovered(internalLocalConnectionId, true);
+      volumes = await listLocalVolumes(signal);
       throwIfAborted(signal);
-      matchedVolume = findMatchingVolume(targetPath, volumes, this.platform);
+      matchedVolume = findMatchingVolume(targetPath, volumes);
     }
     if (!matchedVolume) {
       throw new StorageError('NotFound');
     }
-    const space = localSpace(this.connectionId, matchedVolume, this.platform);
+    const space = localSpace(internalLocalConnectionId, matchedVolume);
     return {
-      connectionId: this.connectionId,
+      connectionId: internalLocalConnectionId,
       spaceId: space.id,
       locator: toLocator(matchedVolume, targetPath),
     };

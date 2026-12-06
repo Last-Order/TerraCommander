@@ -17,7 +17,7 @@ import { slotConflictKey } from './task-locks';
 
 export type CopyPasteOperations = Pick<
   StorageEntryOperations,
-  'directory' | 'inspectTransfer' | 'inspectCrossConnectionTransfer' | 'canonicalEntryKey'
+  'directory' | 'inspectTransfer' | 'inspectCrossConnectionTransfer'
 >;
 
 export interface CopyDiscoveryItem {

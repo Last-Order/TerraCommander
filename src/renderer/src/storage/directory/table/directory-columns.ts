@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 
-export const DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY = 'terra-commander:directory-column-widths';
+const DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY = 'terra-commander:directory-column-widths';
 
 export const DIRECTORY_NAME_MIN_WIDTH = 140;
 
-export const DIRECTORY_COLUMN_LIMITS = {
+const DIRECTORY_COLUMN_LIMITS = {
   modifiedAt: { defaultWidth: 208, minWidth: 120, maxWidth: 360 },
   size: { defaultWidth: 112, minWidth: 80, maxWidth: 240 },
 } as const;
@@ -16,7 +16,7 @@ export interface DirectoryColumnWidths {
   size: number;
 }
 
-export const DEFAULT_DIRECTORY_COLUMN_WIDTHS: DirectoryColumnWidths = {
+const DEFAULT_DIRECTORY_COLUMN_WIDTHS: DirectoryColumnWidths = {
   modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.defaultWidth,
   size: DIRECTORY_COLUMN_LIMITS.size.defaultWidth,
 };
@@ -25,13 +25,13 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function clampColumnWidth(column: ResizableDirectoryColumn, width: number): number {
+function clampColumnWidth(column: ResizableDirectoryColumn, width: number): number {
   const { defaultWidth, minWidth, maxWidth } = DIRECTORY_COLUMN_LIMITS[column];
   if (!Number.isFinite(width)) return defaultWidth;
   return clamp(Math.round(width), minWidth, maxWidth);
 }
 
-export function clampDirectoryColumnWidths(widths: DirectoryColumnWidths): DirectoryColumnWidths {
+function clampDirectoryColumnWidths(widths: DirectoryColumnWidths): DirectoryColumnWidths {
   return {
     modifiedAt: clampColumnWidth('modifiedAt', widths.modifiedAt),
     size: clampColumnWidth('size', widths.size),
@@ -86,7 +86,7 @@ export function resizeDirectoryColumns(
   };
 }
 
-export function parseDirectoryColumnWidths(raw: string | null): DirectoryColumnWidths {
+function parseDirectoryColumnWidths(raw: string | null): DirectoryColumnWidths {
   if (!raw) return DEFAULT_DIRECTORY_COLUMN_WIDTHS;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -107,32 +107,19 @@ export function parseDirectoryColumnWidths(raw: string | null): DirectoryColumnW
   }
 }
 
-function getDefaultStorage(): Storage | null {
+function loadDirectoryColumnWidths(): DirectoryColumnWidths {
   try {
-    return typeof window !== 'undefined' ? window.localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-export function loadDirectoryColumnWidths(
-  storage: Pick<Storage, 'getItem'> | null = getDefaultStorage(),
-): DirectoryColumnWidths {
-  if (!storage) return DEFAULT_DIRECTORY_COLUMN_WIDTHS;
-  try {
-    return parseDirectoryColumnWidths(storage.getItem(DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY));
+    return parseDirectoryColumnWidths(
+      window.localStorage.getItem(DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY),
+    );
   } catch {
     return DEFAULT_DIRECTORY_COLUMN_WIDTHS;
   }
 }
 
-export function saveDirectoryColumnWidths(
-  widths: DirectoryColumnWidths,
-  storage: Pick<Storage, 'setItem'> | null = getDefaultStorage(),
-): void {
-  if (!storage) return;
+export function saveDirectoryColumnWidths(widths: DirectoryColumnWidths): void {
   try {
-    storage.setItem(
+    window.localStorage.setItem(
       DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY,
       JSON.stringify(clampDirectoryColumnWidths(widths)),
     );

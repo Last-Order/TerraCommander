@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import type { DirectorySort } from '../directory-types';
 
-export const DIRECTORY_SORT_STORAGE_KEY = 'terra-commander:directory-sort';
-export const DEFAULT_DIRECTORY_SORT: DirectorySort = {
+const DIRECTORY_SORT_STORAGE_KEY = 'terra-commander:directory-sort';
+const DEFAULT_DIRECTORY_SORT: DirectorySort = {
   field: 'name',
   direction: 'ascending',
 };
@@ -10,7 +10,7 @@ export const DEFAULT_DIRECTORY_SORT: DirectorySort = {
 const validFields = new Set<DirectorySort['field']>(['name', 'modifiedAt', 'size']);
 const validDirections = new Set<DirectorySort['direction']>(['ascending', 'descending']);
 
-export function toggleDirectorySort(
+function toggleDirectorySort(
   previous: DirectorySort,
   field: DirectorySort['field'],
 ): DirectorySort {
@@ -23,7 +23,7 @@ export function toggleDirectorySort(
   return { ...DEFAULT_DIRECTORY_SORT };
 }
 
-export function parseDirectorySort(raw: string | null): DirectorySort | null {
+function parseDirectorySort(raw: string | null): DirectorySort | null {
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -46,21 +46,10 @@ export function parseDirectorySort(raw: string | null): DirectorySort | null {
   }
 }
 
-function getDefaultStorage(): Storage | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage : null;
-  } catch {
-    return null;
-  }
-}
-
-export function loadDirectorySort(
-  storage: Pick<Storage, 'getItem'> | null = getDefaultStorage(),
-): DirectorySort {
-  if (!storage) return { ...DEFAULT_DIRECTORY_SORT };
+function loadDirectorySort(): DirectorySort {
   try {
     return (
-      parseDirectorySort(storage.getItem(DIRECTORY_SORT_STORAGE_KEY)) ?? {
+      parseDirectorySort(window.localStorage.getItem(DIRECTORY_SORT_STORAGE_KEY)) ?? {
         ...DEFAULT_DIRECTORY_SORT,
       }
     );
@@ -69,13 +58,9 @@ export function loadDirectorySort(
   }
 }
 
-export function saveDirectorySort(
-  sort: DirectorySort,
-  storage: Pick<Storage, 'setItem'> | null = getDefaultStorage(),
-): void {
-  if (!storage) return;
+function saveDirectorySort(sort: DirectorySort): void {
   try {
-    storage.setItem(DIRECTORY_SORT_STORAGE_KEY, JSON.stringify(sort));
+    window.localStorage.setItem(DIRECTORY_SORT_STORAGE_KEY, JSON.stringify(sort));
   } catch {
     // Ignore storage write failures (e.g. quota exceeded or restricted storage).
   }

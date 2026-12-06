@@ -23,7 +23,7 @@ const capabilitySchema = z.strictObject({
   support: z.enum(['supported', 'unsupported', 'unknown']),
 });
 export const capabilitiesSchema = z.partialRecord(z.enum(operations), capabilitySchema);
-export const checksumSchema = z.strictObject({ algorithm: identifier, value: identifier });
+const checksumSchema = z.strictObject({ algorithm: identifier, value: identifier });
 export const entrySchema = z.strictObject({
   ref: entryRefSchema,
   name: z.string(),
@@ -36,7 +36,7 @@ export const entrySchema = z.strictObject({
   checksums: z.array(checksumSchema).optional(),
   capabilities: capabilitiesSchema,
 });
-export const spaceSemanticsSchema = z.strictObject({
+const spaceSemanticsSchema = z.strictObject({
   allowsDuplicateNames: z.boolean().optional(),
   caseSensitive: z.boolean().optional(),
 });

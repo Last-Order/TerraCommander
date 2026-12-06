@@ -41,11 +41,14 @@ import type {
 } from '@shared/storage';
 import { createLocalDirectoryScope, isLocalDirectoryScope } from './local-directory-scope';
 import {
-  defaultLocalPlatform,
+  isLocalCaseSensitive,
+  isSameOrSubpath,
+  isValidLocalEntryName,
+  isValidLocalLocatorSegment,
+  isWindowsPlatform,
   joinLocalLocator,
   parentLocalLocator,
   splitLocalLocator,
-  type LocalPlatform,
 } from './local-platform';
 import {
   hashLocalFile,
@@ -59,12 +62,9 @@ import { createLocalWriteSession, writeLocalFile, type LocalWriteSpec } from './
 const supported = { support: 'supported' } as const;
 const unsupported = { support: 'unsupported' } as const;
 const unknown = { support: 'unknown' } as const;
-export function localSpaceSemanticsFor(
-  platform: LocalPlatform = defaultLocalPlatform,
-): SpaceSemantics {
-  return { allowsDuplicateNames: false, caseSensitive: platform.caseSensitive };
+export function localSpaceSemantics(): SpaceSemantics {
+  return { allowsDuplicateNames: false, caseSensitive: isLocalCaseSensitive() };
 }
-export const localSpaceSemantics: SpaceSemantics = localSpaceSemanticsFor();
 const localBaseCapabilities: Capabilities = {
   list: supported,
   read: supported,
@@ -84,11 +84,7 @@ const localBaseCapabilities: Capabilities = {
 };
 const metadataBatchSize = 32;
 
-export function localSpace(
-  connectionId: string,
-  directory: string,
-  platform: LocalPlatform = defaultLocalPlatform,
-): Space {
+export function localSpace(connectionId: string, directory: string): Space {
   const path = normalize(directory);
   const id = createHash('sha256').update(path).digest('hex');
   return {
@@ -96,7 +92,7 @@ export function localSpace(
     connectionId,
     name: basename(path) || parse(path).root,
     root: { connectionId, spaceId: id, locator: '.' },
-    semantics: localSpaceSemanticsFor(platform),
+    semantics: localSpaceSemantics(),
   };
 }
 
@@ -109,7 +105,7 @@ function errorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-export function localFailure(error: unknown, signal?: AbortSignal): never {
+function localFailure(error: unknown, signal?: AbortSignal): never {
   throwIfAborted(signal);
   const code = errorCode(error);
   const options = code ? { cause: error, providerCode: code } : { cause: error };
@@ -132,34 +128,29 @@ export function localFailure(error: unknown, signal?: AbortSignal): never {
   throw error;
 }
 
-export function localAdapterFactory(
-  volumes: typeof listLocalVolumes = listLocalVolumes,
-  platform: LocalPlatform = defaultLocalPlatform,
-): AdapterFactory {
+export function localAdapterFactory(): AdapterFactory {
   return {
     provider: 'local',
     async create(connection) {
-      return new LocalAdapter(connection.id, volumes, platform);
+      return new LocalAdapter(connection.id);
     },
   };
 }
 
-export async function locateLocalEntry(
+async function locateLocalEntry(
   ref: EntryRef,
-  volumes: typeof listLocalVolumes = listLocalVolumes,
   cachedVolumes?: Map<string, string>,
   signal?: AbortSignal,
-  platform: LocalPlatform = defaultLocalPlatform,
 ): Promise<{ path: string; info: BigIntStats; kind: Entry['kind'] }> {
   throwIfAborted(signal);
   const names = splitLocalLocator(ref.locator);
-  if (names.some((name) => !platform.isValidLocatorSegment(name))) {
+  if (names.some((name) => !isValidLocalLocatorSegment(name))) {
     throw new StorageError('InvalidArgument');
   }
 
   let path = cachedVolumes?.get(ref.spaceId);
   if (!path) {
-    const discovered = await volumes(signal);
+    const discovered = await listLocalVolumes(signal);
     throwIfAborted(signal);
     if (cachedVolumes) {
       cachedVolumes.clear();
@@ -195,13 +186,11 @@ export async function inspectLocalTransfer(
   target: EntryRef,
   sources: readonly { ref: EntryRef; kind: Entry['kind'] }[],
   mode: 'copy' | 'move',
-  volumes: typeof listLocalVolumes = listLocalVolumes,
-  platform: LocalPlatform = defaultLocalPlatform,
   signal?: AbortSignal,
 ): Promise<{ selfContained: boolean; moveStrategy: 'native' | 'copy-delete' }> {
   throwIfAborted(signal);
   const cachedVolumes = new Map<string, string>();
-  const locatedTarget = await locateLocalEntry(target, volumes, cachedVolumes, signal, platform);
+  const locatedTarget = await locateLocalEntry(target, cachedVolumes, signal);
   if (locatedTarget.kind !== 'directory') {
     throw new StorageError('InvalidArgument');
   }
@@ -209,16 +198,10 @@ export async function inspectLocalTransfer(
   let moveStrategy: 'native' | 'copy-delete' = 'native';
   for (const source of sources) {
     if (mode === 'copy' && source.kind !== 'directory') continue;
-    const locatedSource = await locateLocalEntry(
-      source.ref,
-      volumes,
-      cachedVolumes,
-      signal,
-      platform,
-    );
+    const locatedSource = await locateLocalEntry(source.ref, cachedVolumes, signal);
     if (
       locatedSource.kind === 'directory' &&
-      platform.isSameOrSubpath(locatedSource.path, locatedTarget.path)
+      isSameOrSubpath(locatedSource.path, locatedTarget.path)
     ) {
       return { selfContained: true, moveStrategy: 'native' };
     }
@@ -232,19 +215,15 @@ export async function inspectLocalTransfer(
 class LocalAdapter implements StorageAdapter {
   private readonly volumePaths = new Map<string, string>();
 
-  constructor(
-    readonly connectionId: string,
-    private readonly volumes: typeof listLocalVolumes,
-    private readonly platform: LocalPlatform,
-  ) {}
+  constructor(readonly connectionId: string) {}
 
   async listSpaces({ signal }: OperationContext): Promise<Space[]> {
-    const paths = await this.volumes(signal);
+    const paths = await listLocalVolumes(signal);
     throwIfAborted(signal);
     this.volumePaths.clear();
     const spaces = new Map<string, Space>();
     for (const path of paths) {
-      const space = localSpace(this.connectionId, path, this.platform);
+      const space = localSpace(this.connectionId, path);
       this.volumePaths.set(space.id, path);
       spaces.set(space.id, space);
     }
@@ -267,7 +246,7 @@ class LocalAdapter implements StorageAdapter {
   async ancestorLocators(ref: EntryRef, { signal }: OperationContext): Promise<readonly string[]> {
     throwIfAborted(signal);
     const segments = splitLocalLocator(ref.locator);
-    if (segments.some((segment) => !this.platform.isValidLocatorSegment(segment))) {
+    if (segments.some((segment) => !isValidLocalLocatorSegment(segment))) {
       throw new StorageError('InvalidArgument');
     }
     const locators: string[] = [];
@@ -348,7 +327,6 @@ class LocalAdapter implements StorageAdapter {
         locate: (ref, signal) => this.locate(ref, signal),
         toEntry: (ref, name, displayPath, info, signal) =>
           this.toEntry(ref, name, displayPath, info, signal),
-        platform: this.platform,
         mapError: (error, signal) => localFailure(error, signal),
       },
       context,
@@ -365,7 +343,7 @@ class LocalAdapter implements StorageAdapter {
       ? options.directoryScope
       : undefined;
     if (target.kind === 'create') {
-      if (!this.platform.isValidEntryName(target.name)) {
+      if (!isValidLocalEntryName(target.name)) {
         throw new StorageError('InvalidArgument');
       }
       const { path: parentPath, info } = await this.locate(target.parent, signal);
@@ -394,7 +372,7 @@ class LocalAdapter implements StorageAdapter {
     }
     const segments = splitLocalLocator(target.ref.locator);
     const name = segments.at(-1);
-    if (!name || !this.platform.isValidEntryName(name)) {
+    if (!name || !isValidLocalEntryName(name)) {
       throw new StorageError('InvalidArgument');
     }
     const parentRef: EntryRef = {
@@ -415,7 +393,7 @@ class LocalAdapter implements StorageAdapter {
   }
 
   async rename(ref: EntryRef, name: string, { signal }: OperationContext): Promise<Entry> {
-    if (ref.locator === '.' || !this.platform.isValidEntryName(name)) {
+    if (ref.locator === '.' || !isValidLocalEntryName(name)) {
       throw new StorageError('InvalidArgument');
     }
     const { path, info } = await this.locate(ref, signal);
@@ -435,7 +413,7 @@ class LocalAdapter implements StorageAdapter {
     { parent, name }: CreateTarget,
     { signal }: OperationContext,
   ): Promise<Entry> {
-    if (!this.platform.isValidEntryName(name)) throw new StorageError('InvalidArgument');
+    if (!isValidLocalEntryName(name)) throw new StorageError('InvalidArgument');
     const { path: parentPath, info } = await this.locate(parent, signal);
     if (!info.isDirectory()) throw new StorageError('InvalidArgument');
     const targetPath = join(parentPath, name);
@@ -456,7 +434,7 @@ class LocalAdapter implements StorageAdapter {
     { parent, name }: CreateTarget,
     { signal }: OperationContext,
   ): Promise<Entry> {
-    if (ref.locator === '.' || !this.platform.isValidEntryName(name)) {
+    if (ref.locator === '.' || !isValidLocalEntryName(name)) {
       throw new StorageError('InvalidArgument');
     }
     const { path: sourcePath, info: sourceInfo } = await this.locate(ref, signal);
@@ -481,7 +459,7 @@ class LocalAdapter implements StorageAdapter {
     { parent, name }: CreateTarget,
     { signal }: OperationContext,
   ): Promise<Entry> {
-    if (ref.locator === '.' || !this.platform.isValidEntryName(name)) {
+    if (ref.locator === '.' || !isValidLocalEntryName(name)) {
       throw new StorageError('InvalidArgument');
     }
     const { path: sourcePath, info: sourceInfo } = await this.locate(ref, signal);
@@ -490,7 +468,7 @@ class LocalAdapter implements StorageAdapter {
     }
     const { path: parentPath, info: parentInfo } = await this.locate(parent, signal);
     if (!parentInfo.isDirectory()) throw new StorageError('InvalidArgument');
-    if (sourceInfo.isDirectory() && this.platform.isSameOrSubpath(sourcePath, parentPath)) {
+    if (sourceInfo.isDirectory() && isSameOrSubpath(sourcePath, parentPath)) {
       throw new StorageError('InvalidArgument');
     }
     const sameParent = dirname(sourcePath) === parentPath;
@@ -605,7 +583,7 @@ class LocalAdapter implements StorageAdapter {
   async dispose() {}
 
   private locate(ref: EntryRef, signal?: AbortSignal) {
-    return locateLocalEntry(ref, this.volumes, this.volumePaths, signal, this.platform);
+    return locateLocalEntry(ref, this.volumePaths, signal);
   }
 
   private async toEntry(
@@ -617,9 +595,7 @@ class LocalAdapter implements StorageAdapter {
   ): Promise<Entry> {
     const kind = entryKind(info);
     const directoryWrite =
-      kind === 'directory'
-        ? await resolveDirectoryWriteCapability(displayPath, this.platform)
-        : unsupported;
+      kind === 'directory' ? await resolveDirectoryWriteCapability(displayPath) : unsupported;
     throwIfAborted(signal);
     const fileRead = kind === 'file' ? supported : unsupported;
     let replaceWrite: Capability = unsupported;
@@ -669,11 +645,8 @@ class LocalAdapter implements StorageAdapter {
   }
 }
 
-async function resolveDirectoryWriteCapability(
-  path: string,
-  platform: LocalPlatform,
-): Promise<Capability> {
-  if (platform.isWindows) return unknown;
+async function resolveDirectoryWriteCapability(path: string): Promise<Capability> {
+  if (isWindowsPlatform()) return unknown;
   try {
     await access(path, constants.W_OK);
     return supported;

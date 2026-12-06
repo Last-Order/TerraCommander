@@ -326,7 +326,7 @@ export class TransferPlan {
   }
 
   private async canonicalKey(ref: EntryRef): Promise<string> {
-    return (await this.config.operations.canonicalEntryKey?.(ref)) ?? entryKey(ref);
+    return (await this.config.operations.canonicalEntryKey(ref)) ?? entryKey(ref);
   }
 
   private async discoverDirectory(
@@ -391,9 +391,10 @@ export class TransferPlan {
       const { connectionId: targetConnectionId } = targetChildDir.ref;
       for (const [index, child] of children.entries()) {
         const allocatedName = allocatedNames[index]!;
-        const validName =
-          (await this.config.operations.validateEntryName?.(targetConnectionId, allocatedName)) ??
-          true;
+        const validName = await this.config.operations.validateEntryName(
+          targetConnectionId,
+          allocatedName,
+        );
         const normalized = normalizeTargetName(allocatedName, this.config.targetSemantics);
         const existingTarget = existingChildren.get(normalized);
         let childCode: StorageErrorCode | undefined;

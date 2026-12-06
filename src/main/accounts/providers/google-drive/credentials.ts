@@ -1,6 +1,6 @@
 import { AccountError } from '@main/accounts/core/errors';
 import { parseAccountData } from '@main/accounts/core/models';
-import type { CredentialStorePort } from '@main/accounts/core/ports';
+import type { CredentialStore } from '@main/accounts/persistence/credential-store';
 import type { OperationContext } from '@main/common/operation-context';
 import {
   googleCredentialBinding,
@@ -16,7 +16,7 @@ type GoogleCredentialBinding = Pick<
 
 /** The common store protects account binding; this codec validates Google's private payload. */
 export class GoogleDriveCredentials {
-  constructor(private readonly store: CredentialStorePort) {}
+  constructor(private readonly store: CredentialStore) {}
 
   async encrypt(
     record: GoogleCredentialBinding,

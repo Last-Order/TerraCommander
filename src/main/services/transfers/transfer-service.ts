@@ -43,7 +43,6 @@ export class TransferService {
   private readonly plans = new Map<string, TransferPlanRecord>();
   private readonly executions = new Map<string, TransferExecution>();
   private readonly preparations = new Set<Promise<PreparedTransferResult>>();
-  private readonly ownerEpochs = new Map<number, number>();
   private readonly lifetime = new AbortController();
 
   constructor(private readonly operations: TransferOperations) {}
@@ -194,14 +193,6 @@ export class TransferService {
     await record.plan.release();
   }
 
-  cancelOwner(owner: number): void {
-    this.ownerEpochs.set(owner, (this.ownerEpochs.get(owner) ?? 0) + 1);
-    for (const [planId, record] of this.plans) {
-      if (record.owner !== owner) continue;
-      void this.releasePlan(owner, planId).catch(() => {});
-    }
-  }
-
   async dispose(): Promise<void> {
     this.lifetime.abort();
     const plans = [...this.plans.entries()];
@@ -218,7 +209,6 @@ export class TransferService {
     request: PrepareTransferRequest,
   ): Promise<PreparedTransferResult> {
     throwIfAborted(this.lifetime.signal);
-    const epoch = this.ownerEpochs.get(owner);
     if (request.entries.length === 0) throw new StorageError('InvalidArgument');
 
     const targetDir = this.operations.directory(request.targetParent);
@@ -243,8 +233,7 @@ export class TransferService {
     );
     const allocatedNames = allocateTransferNames(uniqueEntries, targetSemantics);
     for (const name of allocatedNames) {
-      const valid =
-        (await this.operations.validateEntryName?.(targetRef.connectionId, name)) ?? true;
+      const valid = await this.operations.validateEntryName(targetRef.connectionId, name);
       if (!valid) throw new StorageError('InvalidArgument');
     }
 
@@ -279,13 +268,12 @@ export class TransferService {
     }
 
     throwIfAborted(this.lifetime.signal);
-    if (this.ownerEpochs.get(owner) !== epoch) throw new StorageError('Cancelled');
 
     const targetCanonicalKey =
-      (await this.operations.canonicalEntryKey?.(targetRef)) ?? entryKey(targetRef);
+      (await this.operations.canonicalEntryKey(targetRef)) ?? entryKey(targetRef);
     const planId = randomUUID();
     const standalone = uniqueEntries.length === 1 && uniqueEntries[0]!.kind === 'file';
-    const confirmed = conflicts.length === 0 || request.replace === true;
+    const confirmed = conflicts.length === 0;
     const plan = new TransferPlan({
       operations: this.operations,
       mode: request.mode,

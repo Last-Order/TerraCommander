@@ -1,4 +1,4 @@
-import type { AccountRepositoryPort } from '@main/accounts/core/ports';
+import type { AccountRepository } from '@main/accounts/persistence/account-repository';
 import type { OperationContext } from '@main/common/operation-context';
 import {
   decodeGoogleAccount,
@@ -9,7 +9,7 @@ import {
 
 /** A typed Google view over the shared repository, with provider ownership checked on every read. */
 export class GoogleAccountRepository {
-  constructor(private readonly repository: AccountRepositoryPort) {}
+  constructor(private readonly repository: AccountRepository) {}
 
   get(id: string): GoogleAccountRecord {
     return decodeGoogleAccount(this.repository.get(id));

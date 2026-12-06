@@ -1,11 +1,4 @@
-import type { OperationContext } from '@main/storage/core/contracts';
-import type {
-  ContentChecksum,
-  Entry,
-  EntryRef,
-  RemoveOptions,
-  StorageErrorCode,
-} from '@shared/storage';
+import type { ContentChecksum, Entry, EntryRef, StorageErrorCode } from '@shared/storage';
 import type { StorageProvider } from '@shared/storage-browser';
 import type { StorageDirectory } from '../storage/storage-directory';
 import type { StorageFile } from '../storage/storage-file';
@@ -98,16 +91,13 @@ export interface PrepareTransferRequest {
   readonly sourceParent: EntryRef;
   readonly targetParent: EntryRef;
   readonly entries: readonly Entry[];
-  readonly replace?: boolean | undefined;
   readonly onDirectoryCreated?: ((parent: EntryRef, entry: Entry) => void) | undefined;
 }
 
 export interface TransferOperations {
   directory(ref: EntryRef): StorageDirectory;
   file(ref: EntryRef): StorageFile;
-  statEntry(ref: EntryRef, context?: OperationContext): Promise<Entry>;
-  deleteEntry(ref: EntryRef, context?: OperationContext, options?: RemoveOptions): Promise<void>;
   resolveProvider(connectionId: string): Promise<StorageProvider>;
-  validateEntryName?(connectionId: string, name: string): Promise<boolean>;
-  canonicalEntryKey?(ref: EntryRef): Promise<string | undefined>;
+  validateEntryName(connectionId: string, name: string): Promise<boolean>;
+  canonicalEntryKey(ref: EntryRef): Promise<string | undefined>;
 }

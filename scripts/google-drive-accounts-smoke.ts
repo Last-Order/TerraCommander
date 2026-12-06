@@ -16,7 +16,7 @@ mkdirSync(profile, { recursive: true });
 app.setPath('userData', profile);
 app.setName('TerraCommander Account Smoke');
 const ownsProfile = app.requestSingleInstanceLock();
-const services = new ApplicationServices({ whenReady: () => app.whenReady() });
+const services = new ApplicationServices();
 const cancellation = new AbortController();
 process.once('SIGINT', () => cancellation.abort());
 

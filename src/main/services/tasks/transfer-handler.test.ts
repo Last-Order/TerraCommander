@@ -4,7 +4,10 @@ import type { TaskContext } from '@main/tasks/types';
 import type { Entry, EntryRef } from '@shared/storage';
 import type { TransferService } from '../transfers/transfer-service';
 import type { CommittedTransferFile } from '../transfers/transfer-types';
-import { createCrossSourceTransferConfig, createTransferHandler } from './transfer-handler';
+import { createTransferHandler, type InternalTransferInput } from './transfer-handler';
+
+const sourceParent: EntryRef = { connectionId: 'cloud-a', spaceId: 'drive', locator: 'src' };
+const targetParent: EntryRef = { connectionId: 'cloud-b', spaceId: 'drive', locator: 'dst' };
 
 function createContext() {
   const controller = new AbortController();
@@ -19,71 +22,101 @@ function createContext() {
   return { context, reportProgress, reportControls };
 }
 
-it('returns skipped when canExecute is false without calling run', async () => {
-  const run = vi.fn();
-  const onSettled = vi.fn();
-  const handler = createTransferHandler(
-    'transfer',
-    {
-      conflictKeys: () => ['k1'],
-      canExecute: () => false,
-      run,
-      pause: vi.fn(),
-      cancel: vi.fn(),
-      release: vi.fn(),
-      onSettled,
-      connectionId: () => 'conn-1',
+function createInput(overrides?: Partial<InternalTransferInput['display']>): InternalTransferInput {
+  const sourceEntry: Entry = {
+    ref: { ...sourceParent, locator: 'file-1' },
+    name: 'doc.txt',
+    kind: 'file',
+    size: 5,
+    revision: 'rev-1',
+    capabilities: { read: { support: 'supported' }, remove: { support: 'supported' } },
+  };
+  return {
+    display: {
+      mode: 'copy',
+      sourceProvider: 'google-drive',
+      targetProvider: 'google-drive',
+      sourceParent,
+      targetParent,
+      entry: sourceEntry,
+      targetName: 'doc.txt',
+      sourceDirectoryPath: '/src',
+      targetDirectoryPath: '/dst',
+      ...overrides,
     },
-    { emitAuthRequired: vi.fn() },
-  );
+    workRef: { planId: 'plan-1', itemId: 0 },
+  };
+}
 
-  const { context } = createContext();
-  const result = await handler.execute({ id: 1 }, context);
+function createTransfersMock(overrides: Partial<TransferService> = {}) {
+  return {
+    getCommittedFile: vi.fn(() => undefined),
+    runWork: vi.fn(),
+    markSourceDeleted: vi.fn(),
+    pauseWork: vi.fn(),
+    cancelWork: vi.fn(async () => undefined),
+    canRetryWork: vi.fn(() => true),
+    releaseWork: vi.fn(async () => undefined),
+    ...overrides,
+  } as unknown as TransferService;
+}
+
+it('returns skipped when the entry is not a readable file without calling runWork', async () => {
+  const runWork = vi.fn();
+  const transfers = createTransfersMock({ runWork });
+  const handler = createTransferHandler(transfers, {
+    emitAuthRequired: vi.fn(),
+    emitDirectoryChanged: vi.fn(),
+    deleteVerifiedSource: vi.fn(async () => undefined),
+  });
+
+  const input = createInput({
+    entry: {
+      ref: { ...sourceParent, locator: 'file-1' },
+      name: 'doc.txt',
+      kind: 'file',
+      capabilities: { read: { support: 'unsupported' } },
+    },
+  });
+  const result = await handler.execute(input, createContext().context);
   expect(result).toEqual({ status: 'skipped' });
-  expect(run).not.toHaveBeenCalled();
-  expect(onSettled).not.toHaveBeenCalled();
+  expect(runWork).not.toHaveBeenCalled();
 });
 
 it('maps determinate/indeterminate progress, paused status, cancelled error, and AuthRequired failure', async () => {
   const emitAuthRequired = vi.fn();
-  const onSettled = vi.fn();
   const { context, reportProgress } = createContext();
 
-  const pausedHandler = createTransferHandler<{ id: number }, void>(
-    'transfer',
-    {
-      conflictKeys: () => ['k1'],
-      run: async (_input, { onProgress }) => {
-        onProgress({
-          controls: { cancellable: true, pausable: true },
-          stageKey: 'storage:transferring',
-          completedBytes: 4,
-          totalBytes: 0,
-        });
-        onProgress({
-          controls: { cancellable: true, pausable: false },
-          stageKey: 'storage:transferFinalizing',
-          completedBytes: 5,
-          totalBytes: 10,
-          bytesPerSecond: 20,
-        });
-        return {
-          status: 'paused',
-          completedBytes: 5,
-          totalBytes: 10,
-          error: new StorageError('NetworkError'),
-        };
-      },
-      pause: vi.fn(),
-      cancel: vi.fn(),
-      release: vi.fn(),
-      onSettled,
-      connectionId: () => 'conn-1',
-    },
-    { emitAuthRequired },
-  );
+  const pausedTransfers = createTransfersMock({
+    runWork: vi.fn(async (_owner, _ref, { onProgress }) => {
+      onProgress({
+        controls: { cancellable: true, pausable: true },
+        stage: 'transferring',
+        completedBytes: 4,
+        totalBytes: 0,
+      });
+      onProgress({
+        controls: { cancellable: true, pausable: false },
+        stage: 'finalizing',
+        completedBytes: 5,
+        totalBytes: 10,
+        bytesPerSecond: 20,
+      });
+      return {
+        status: 'paused' as const,
+        completedBytes: 5,
+        totalBytes: 10,
+        error: new StorageError('NetworkError'),
+      };
+    }),
+  });
+  const pausedHandler = createTransferHandler(pausedTransfers, {
+    emitAuthRequired,
+    emitDirectoryChanged: vi.fn(),
+    deleteVerifiedSource: vi.fn(async () => undefined),
+  });
 
-  const paused = await pausedHandler.execute({ id: 1 }, context);
+  const paused = await pausedHandler.execute(createInput(), context);
   expect(paused).toEqual({
     status: 'paused',
     failure: { code: 'NetworkError', message: { key: 'errors:networkError' } },
@@ -107,44 +140,32 @@ it('maps determinate/indeterminate progress, paused status, cancelled error, and
     total: 10,
     unit: 'bytes',
   });
-  expect(onSettled).toHaveBeenCalledTimes(1);
 
-  const cancelledHandler = createTransferHandler<{ id: number }, void>(
-    'transfer',
-    {
-      conflictKeys: () => [],
-      run: async () => {
-        throw new StorageError('Cancelled');
-      },
-      pause: vi.fn(),
-      cancel: vi.fn(),
-      release: vi.fn(),
-      connectionId: () => 'conn-1',
-    },
-    { emitAuthRequired },
-  );
-  expect(await cancelledHandler.execute({ id: 2 }, createContext().context)).toEqual({
+  const cancelledTransfers = createTransfersMock({
+    runWork: vi.fn(async () => {
+      throw new StorageError('Cancelled');
+    }),
+  });
+  const cancelledHandler = createTransferHandler(cancelledTransfers, {
+    emitAuthRequired,
+    emitDirectoryChanged: vi.fn(),
+    deleteVerifiedSource: vi.fn(async () => undefined),
+  });
+  const input = createInput();
+  expect(await cancelledHandler.execute(input, createContext().context)).toEqual({
     status: 'cancelled',
   });
 
-  await cancelledHandler.onFailure?.(
-    { id: 2 },
-    { code: 'AuthRequired', message: { key: 'errors:authRequired' } },
-  );
-  expect(emitAuthRequired).toHaveBeenCalledWith('conn-1');
+  await cancelledHandler.onFailure?.(input, {
+    code: 'AuthRequired',
+    message: { key: 'errors:authRequired' },
+  });
+  expect(emitAuthRequired).toHaveBeenCalledWith('cloud-b');
 });
 
 it('fails move with SourceCleanupFailed when source deletion fails and retries only source deletion', async () => {
-  const sourceParent: EntryRef = { connectionId: 'cloud-a', spaceId: 'drive', locator: 'src' };
-  const targetParent: EntryRef = { connectionId: 'cloud-b', spaceId: 'drive', locator: 'dst' };
-  const sourceEntry: Entry = {
-    ref: { ...sourceParent, locator: 'file-1' },
-    name: 'doc.txt',
-    kind: 'file',
-    size: 5,
-    revision: 'rev-1',
-    capabilities: { read: { support: 'supported' }, remove: { support: 'supported' } },
-  };
+  const input = createInput({ mode: 'move' });
+  const sourceEntry = input.display.entry;
   const committedTarget: Entry = {
     ref: { ...targetParent, locator: 'file-copy-1' },
     name: 'doc.txt',
@@ -175,42 +196,24 @@ it('fails move with SourceCleanupFailed when source deletion fails and retries o
       sourceSnapshot: committed.sourceSnapshot,
     };
   });
-  const transfers = {
+  const transfers = createTransfersMock({
     getCommittedFile: vi.fn(() => committed),
     runWork,
     markSourceDeleted: vi.fn(() => {
       if (committed) committed.sourceDeleted = true;
     }),
-    pauseWork: vi.fn(),
-    cancelWork: vi.fn(async () => undefined),
-    canRetryWork: vi.fn(() => true),
-    releaseWork: vi.fn(async () => undefined),
-  } as unknown as TransferService;
+  });
 
   const emitDirectoryChanged = vi.fn();
   const deleteVerifiedSource = vi
     .fn()
     .mockRejectedValueOnce(new StorageError('PreconditionFailed'))
     .mockResolvedValueOnce(undefined);
-  const handler = createTransferHandler(
-    'transfer',
-    createCrossSourceTransferConfig(transfers, { emitDirectoryChanged, deleteVerifiedSource }),
-    { emitAuthRequired: vi.fn() },
-  );
-  const input = {
-    display: {
-      mode: 'move' as const,
-      sourceProvider: 'google-drive' as const,
-      targetProvider: 'google-drive' as const,
-      sourceParent,
-      targetParent,
-      entry: sourceEntry,
-      targetName: 'doc.txt',
-      sourceDirectoryPath: '/src',
-      targetDirectoryPath: '/dst',
-    },
-    workRef: { planId: 'plan-1', itemId: 0 },
-  };
+  const handler = createTransferHandler(transfers, {
+    emitAuthRequired: vi.fn(),
+    emitDirectoryChanged,
+    deleteVerifiedSource,
+  });
 
   await expect(handler.execute(input, createContext().context)).rejects.toSatisfy((error) => {
     expect(handler.toFailure(error)).toEqual({

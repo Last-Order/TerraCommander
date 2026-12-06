@@ -1,14 +1,14 @@
 import type { CredentialResolver } from '@main/common/credentials';
 import type { OperationContext } from '@main/common/operation-context';
+import type { AccountRepository } from '../persistence/account-repository';
 import type { AccountProviderRegistry } from './account-provider-registry';
 import { storageAuthorizationError } from './credential-errors';
 import { assertNotCancelled } from './errors';
-import type { AccountRepositoryPort } from './ports';
 
 /** Resolve by the stored provider ID, while returning only that provider's backend handle. */
 export class AccountCredentialResolver implements CredentialResolver {
   constructor(
-    private readonly repository: AccountRepositoryPort,
+    private readonly repository: AccountRepository,
     private readonly providers: AccountProviderRegistry,
     private readonly assertAvailable: (id: string) => void,
   ) {}

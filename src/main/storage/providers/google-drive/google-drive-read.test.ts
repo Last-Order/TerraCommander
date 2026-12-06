@@ -1,6 +1,10 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { AdapterRegistry, StorageAccess } from '../..';
 import { googleDriveAdapterFactory } from './google-drive-adapter';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 async function fixture(media: (init?: RequestInit) => Response | Promise<Response>, file = {}) {
   const event = vi.fn();
@@ -29,7 +33,8 @@ async function fixture(media: (init?: RequestInit) => Response | Promise<Respons
     },
     logger: { event },
   });
-  registry.register(googleDriveAdapterFactory(request));
+  vi.stubGlobal('fetch', request);
+  registry.register(googleDriveAdapterFactory());
   await registry.connect({
     id: 'account',
     provider: 'google-drive',

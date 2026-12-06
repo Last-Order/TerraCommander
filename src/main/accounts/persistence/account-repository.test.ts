@@ -1,41 +1,54 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AccountRecord } from '../core/models';
-import { MemoryAccountStore, TEST_TIME } from '../testing/fixtures';
+import { ElectronAccountStore } from '../infrastructure/electron-account-store';
+import { TEST_TIME } from '../testing/fixtures';
 import { AccountRepository } from './account-repository';
 
 describe('shared account persistence boundaries', () => {
-  it('does not clear malformed or unsupported stored account data', () => {
-    for (const input of [
-      { version: 99, accounts: [] },
-      { version: 1, accounts: [{}] },
-      'private malformed data',
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('does not clear malformed or unsupported stored account data', async () => {
+    for (const raw of [
+      JSON.stringify({ version: 99, accounts: [] }),
+      JSON.stringify({ version: 1, accounts: [{}] }),
+      '"private malformed data"',
+      '{corrupt json',
     ]) {
-      const store = new MemoryAccountStore();
-      store.data = input;
-      expect(() => new AccountRepository(store)).toThrow(
+      await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-repo-'));
+      const file = join(directory.path, 'accounts.json');
+      await writeFile(file, raw, 'utf8');
+      expect(() => new AccountRepository(directory.path)).toThrow(
         expect.objectContaining({ code: 'StoreInvalid' }),
       );
-      expect(store.data).toEqual(input);
-      expect(store.writes).toBe(0);
+      expect(await readFile(file, 'utf8')).toBe(raw);
     }
   });
 
-  it('rejects duplicate identity bindings within one provider', () => {
+  it('rejects duplicate identity bindings within one provider', async () => {
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-repo-'));
     const record = accountRecord();
-    const store = new MemoryAccountStore();
-    store.data = {
-      version: 1,
-      accounts: [record, { ...record, id: randomUUID(), credentialRef: randomUUID() }],
-    };
-    expect(() => new AccountRepository(store)).toThrow(
+    await writeFile(
+      join(directory.path, 'accounts.json'),
+      JSON.stringify({
+        version: 1,
+        accounts: [record, { ...record, id: randomUUID(), credentialRef: randomUUID() }],
+      }),
+      'utf8',
+    );
+    expect(() => new AccountRepository(directory.path)).toThrow(
       expect.objectContaining({ code: 'StoreInvalid' }),
     );
   });
 
   it('serializes writes, snapshots inputs, and preserves the last commit after an I/O failure', async () => {
-    const store = new MemoryAccountStore();
-    const repository = new AccountRepository(store);
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-repo-'));
+    const repository = new AccountRepository(directory.path);
     const record = accountRecord();
     await repository.save(record, undefined, {});
     const renamed: AccountRecord = { ...record, displayName: 'Saved name', revision: 2 };
@@ -43,18 +56,20 @@ describe('shared account persistence boundaries', () => {
     renamed.displayName = 'Changed after saving was requested';
     await saving;
     expect(repository.get(record.id).displayName).toBe('Saved name');
-    store.failWrites = true;
+    vi.spyOn(ElectronAccountStore.prototype, 'write').mockImplementationOnce(() => {
+      throw new Error('fake private disk detail');
+    });
     await expect(repository.save({ ...record, revision: 3 }, 2, {})).rejects.toMatchObject({
       code: 'PersistenceFailed',
     });
     expect(repository.get(record.id).revision).toBe(2);
-    store.failWrites = false;
     await repository.save({ ...record, revision: 3 }, 2, {});
     expect(repository.get(record.id).revision).toBe(3);
   });
 
   it('keeps provider identity and connection configuration immutable during updates', async () => {
-    const repository = new AccountRepository(new MemoryAccountStore());
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-repo-'));
+    const repository = new AccountRepository(directory.path);
     const record = accountRecord();
     await repository.save(record, undefined, {});
     for (const changed of [

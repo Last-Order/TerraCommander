@@ -19,7 +19,6 @@ export async function resolveTargetLockKeys(
   facts: TargetLockFacts,
   parent: EntryRef,
   targetNames: readonly string[],
-  context?: OperationContext,
 ): Promise<ResourceLockSet> {
   const semantics = await facts.spaceSemantics(parent);
   if (semantics?.allowsDuplicateNames) {
@@ -29,7 +28,7 @@ export async function resolveTargetLockKeys(
   const exclusive = targetNames.map((name) => slotConflictKey(parent, name, caseInsensitive));
 
   const shared = new Set<string>([entryKey(parent)]);
-  const ancestors = await facts.ancestorLocators(parent, context).catch(() => undefined);
+  const ancestors = await facts.ancestorLocators(parent).catch(() => undefined);
   if (ancestors) {
     for (const locator of ancestors) {
       shared.add(entryKey({ ...parent, locator }));

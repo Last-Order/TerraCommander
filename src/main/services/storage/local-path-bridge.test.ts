@@ -2,13 +2,17 @@ import { mkdir, mkdtempDisposable, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+vi.mock('@main/storage/providers/local/local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
+
 import {
   accountFixture,
   authorizationGrant,
 } from '@main/accounts/providers/google-drive/testing/fixtures';
 import { createDefaultStorageProviders } from './providers/default-providers';
-import { createGoogleDriveStorageProvider } from './providers/google-drive-storage-provider';
-import { createLocalStorageProvider } from './providers/local-storage-provider';
 import { StoragePreferences } from './storage-preferences';
 import { createStoredSpaceValidator } from './storage-provider';
 import { createStorageServices } from './storage-services';
@@ -35,8 +39,8 @@ describe('LocalPathBridge and cross-connection inspection', () => {
     gateway.exchange
       .mockResolvedValueOnce(authorizationGrant('google-subject-a'))
       .mockResolvedValueOnce(authorizationGrant('google-subject-b'));
-    const volumes = async () => [root];
-    const providers = [createLocalStorageProvider(volumes), createGoogleDriveStorageProvider()];
+    mockListVolumes.mockResolvedValue([root]);
+    const providers = createDefaultStorageProviders();
     const preferences = new StoragePreferences(memorySnapshotStore(), {
       validateSpace: createStoredSpaceValidator(providers),
     });
@@ -45,7 +49,6 @@ describe('LocalPathBridge and cross-connection inspection', () => {
       getAccounts: async () => runtime,
       logger: { event() {} },
       providers,
-      localVolumes: volumes,
     });
 
     try {

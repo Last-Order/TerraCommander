@@ -1,9 +1,9 @@
+import { existsSync } from 'node:fs';
 import Store from 'electron-store';
 import type { AccountSnapshot } from '../core/models';
-import type { AccountSnapshotStore } from '../core/ports';
 
 /** Construct only after acquiring the application's profile-specific instance lock. */
-export class ElectronAccountStore implements AccountSnapshotStore {
+export class ElectronAccountStore {
   private readonly store: Store<Record<string, unknown>>;
 
   constructor(directory: string) {
@@ -16,8 +16,8 @@ export class ElectronAccountStore implements AccountSnapshotStore {
   }
 
   read(): unknown {
-    const snapshot = this.store.store;
-    return Object.keys(snapshot).length === 0 ? undefined : snapshot;
+    if (!existsSync(this.store.path)) return undefined;
+    return this.store.store;
   }
 
   write(snapshot: AccountSnapshot): void {

@@ -1,5 +1,6 @@
 import { expectTypeOf } from 'vitest';
-import type { TaskControls, TaskGroupState, TaskState } from './types';
+import type { TaskControls } from '@shared/tasks';
+import type { TaskGroupState, TaskState } from './types';
 
 // Control requests are valid only in specific lifecycle states.
 expectTypeOf<{

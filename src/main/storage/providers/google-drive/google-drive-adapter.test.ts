@@ -1,6 +1,10 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { AdapterRegistry, StorageAccess } from '../..';
 import { googleDriveAdapterFactory } from './google-drive-adapter';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 it.each([
   { spaceId: 'my-drive', driveId: undefined },
@@ -42,7 +46,8 @@ it.each([
       },
       logger: { event() {} },
     });
-    registry.register(googleDriveAdapterFactory(request));
+    vi.stubGlobal('fetch', request);
+    registry.register(googleDriveAdapterFactory());
     const storage = new StorageAccess(registry);
     const ref = { connectionId: 'account', spaceId, locator: file.id };
     try {
@@ -135,7 +140,8 @@ it('discovers all shared drives and lists a selected drive through its own corpu
     },
     logger: { event() {} },
   });
-  registry.register(googleDriveAdapterFactory(request));
+  vi.stubGlobal('fetch', request);
+  registry.register(googleDriveAdapterFactory());
   const storage = new StorageAccess(registry);
   try {
     await registry.connect({
@@ -202,7 +208,8 @@ it('reports scope-accurate capabilities and omits absent metadata', async () => 
     },
     logger: { event() {} },
   });
-  registry.register(googleDriveAdapterFactory(request));
+  vi.stubGlobal('fetch', request);
+  registry.register(googleDriveAdapterFactory());
   const storage = new StorageAccess(registry);
   try {
     await registry.connect({
@@ -300,7 +307,8 @@ it.each([
       },
       logger: { event() {} },
     });
-    registry.register(googleDriveAdapterFactory(request));
+    vi.stubGlobal('fetch', request);
+    registry.register(googleDriveAdapterFactory());
     const storage = new StorageAccess(registry);
     const parent = { connectionId: 'account', spaceId, locator: parentLocator };
     try {
@@ -387,7 +395,8 @@ it('moves Drive entries within the same space and enforces permissions and space
     },
     logger: { event() {} },
   });
-  registry.register(googleDriveAdapterFactory(request));
+  vi.stubGlobal('fetch', request);
+  registry.register(googleDriveAdapterFactory());
   const storage = new StorageAccess(registry);
   const fileRef = { connectionId: 'account', spaceId: 'my-drive', locator: 'file-1' };
   const targetParent = { connectionId: 'account', spaceId: 'my-drive', locator: 'folder-2' };

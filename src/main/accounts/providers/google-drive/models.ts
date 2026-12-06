@@ -6,7 +6,7 @@ import {
   type CredentialBinding,
 } from '@main/accounts/core/models';
 
-export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 export const GOOGLE_DRIVE_SCOPES = ['openid', 'email', DRIVE_SCOPE] as const;
 const identifier = z.string().min(1).max(1024);
 

@@ -8,6 +8,5 @@ export interface OperationProgress {
 
 export interface OperationContext {
   signal?: AbortSignal;
-  correlationId?: string;
   onProgress?: (progress: OperationProgress) => void;
 }

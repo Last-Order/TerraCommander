@@ -21,8 +21,18 @@ import { registerIpcHandlers } from './';
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<unknown>>());
 const picker = vi.hoisted(() => vi.fn<() => Promise<OpenDialogReturnValue>>());
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+const mockPaths = vi.hoisted(() => ({ userData: '', downloads: 'system-downloads' }));
+vi.mock('@main/storage/providers/local/local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
 vi.mock('electron', () => ({
-  app: { getName: () => 'TerraCommander', getVersion: () => '0.1.0' },
+  app: {
+    getName: () => 'TerraCommander',
+    getVersion: () => '0.1.0',
+    whenReady: async () => undefined,
+    getPath: (name: string) => (name === 'userData' ? mockPaths.userData : mockPaths.downloads),
+  },
   dialog: { showOpenDialog: picker },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => {
@@ -61,18 +71,26 @@ function setup(localVolumes?: () => Promise<string[]>) {
   const window = { webContents } as unknown as BrowserWindow;
   const event = { sender: webContents, senderFrame: webContents.mainFrame };
   const preferences = new StoragePreferences({ read: () => undefined, write() {} });
+  if (localVolumes) mockListVolumes.mockImplementation(localVolumes);
   const storage = createStorageServices({
     preferences,
     getAccounts: async () => {
       throw new Error('Accounts must not be initialized.');
     },
     logger: { event() {} },
-    providers: [createLocalStorageProvider(localVolumes), createGoogleDriveStorageProvider()],
-    localVolumes,
+    providers: [createLocalStorageProvider(), createGoogleDriveStorageProvider()],
   });
-  const services = new ApplicationServices({ whenReady: async () => {} });
+  const services = new ApplicationServices();
   activeServices.push(services);
-  const transferPreferences = new TransferPreferences({ read: () => undefined, write() {} });
+  let concurrencyLimit = defaultTransferConcurrency;
+  const transferPreferences = {
+    get: () => ({ concurrencyLimit }),
+    setConcurrencyLimit: vi.fn((next: number) => {
+      concurrencyLimit = next;
+      return { concurrencyLimit };
+    }),
+    subscribe: vi.fn(() => () => {}),
+  } as unknown as TransferPreferences;
   vi.spyOn(services.transferPreferences, 'get').mockResolvedValue(transferPreferences);
   const getBrowser = vi.spyOn(services.storage, 'get').mockResolvedValue(storage);
   const createDirectory = vi.spyOn(storage.operations, 'createDirectory').mockResolvedValue({
@@ -218,11 +236,11 @@ it('rejects untrusted senders on task channels before initializing task services
 });
 
 it('reads download settings without loading storage or accounts', async () => {
+  await using profile = await mkdtempDisposable(join(tmpdir(), 'terra-ipc-downloads-'));
+  mockPaths.userData = profile.path;
+  mockPaths.downloads = 'system-downloads';
   const { services, event, getBrowser } = setup();
-  const preferences = new DownloadPreferences('system-downloads', {
-    read: () => undefined,
-    write() {},
-  });
+  const preferences = new DownloadPreferences();
   const getPreferences = vi
     .spyOn(services.downloadPreferences, 'get')
     .mockResolvedValue(preferences);

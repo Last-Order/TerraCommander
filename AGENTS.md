@@ -19,6 +19,8 @@ Use [package.json](package.json) and [package-lock.json](package-lock.json) as t
 
 Do not write UI unit tests. This applies to component rendering, DOM interactions, UI hooks, and native UI behavior. Unit tests may cover logic and data that can be exercised independently of the UI.
 
+Do not compromise production design for testing convenience. Do not add test-only exports, hooks, parameters, options, fallback branches, single-implementation interfaces, or file splits that have no production need. Test through real production entry points and boundaries, using test-framework isolation (such as module mocks, fake timers, or temporary directories) rather than reshaping production code for test injection.
+
 ## Module Boundaries
 
 - `src/main/`: Electron lifecycle, window security, menus, and entry wiring.

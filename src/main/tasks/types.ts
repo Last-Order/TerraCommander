@@ -5,24 +5,19 @@ import type {
   TaskGroupPreparation,
   TaskGroupState,
   TaskGroupSummary,
-  TaskMessage,
   TaskPreparationIssue,
   TaskProgress,
   TaskStatus,
 } from '@shared/tasks';
-import type { ResourceLocks, ResourceLockSet } from './conflict-ledger';
+import type { ResourceLocks } from './conflict-ledger';
 
 export type {
   ResourceLocks,
-  ResourceLockSet,
-  TaskControls,
   TaskFailure,
   TaskGroupOutcome,
   TaskGroupPreparation,
   TaskGroupState,
   TaskGroupSummary,
-  TaskMessage,
-  TaskPreparationIssue,
   TaskProgress,
   TaskStatus,
 };

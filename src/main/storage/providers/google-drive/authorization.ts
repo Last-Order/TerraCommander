@@ -9,7 +9,7 @@ export interface GoogleDriveAuthorization {
   getAccessToken(ctx?: OperationContext): Promise<string>;
 }
 
-export function isGoogleDriveAuthorization(value: unknown): value is GoogleDriveAuthorization {
+function isGoogleDriveAuthorization(value: unknown): value is GoogleDriveAuthorization {
   return (
     typeof value === 'object' &&
     value !== null &&

@@ -32,7 +32,6 @@ function createPrepContext() {
 
 it('performs DFS discovery across paginated directories, respects skipped items, and reports non-fatal issues', async () => {
   const { enqueued, context, reportIssue } = createPrepContext();
-  const afterDirectory = vi.fn();
 
   const discoverDirectory = vi
     .fn()
@@ -66,7 +65,6 @@ it('performs DFS discovery across paginated directories, respects skipped items,
         await prepContext.enqueue({ type: 'item', input: { label: item.label } }, String(item.id));
         return true;
       },
-      afterDirectory,
     },
     context,
   );
@@ -76,7 +74,6 @@ it('performs DFS discovery across paginated directories, respects skipped items,
     label: 'dir/sub',
     failure: { code: 'PermissionDenied', message: { key: 'errors:permissionDenied' } },
   });
-  expect(afterDirectory).toHaveBeenCalledTimes(2);
 });
 
 it('cancels the active directory and propagates cancellation on abort', async () => {

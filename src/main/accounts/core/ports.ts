@@ -6,31 +6,8 @@ import type {
   AccountSetupRequest,
   AccountState,
 } from '@shared/accounts';
-import type { JsonValue } from '@shared/json';
-import type { AccountRecord, AccountSnapshot, CredentialBinding } from './models';
-
-export interface AccountRepositoryPort {
-  list(provider?: string): AccountRecord[];
-  get(id: string): AccountRecord;
-  findIdentity(provider: string, identityKey: string): AccountRecord | undefined;
-  findCredential(reference: string): AccountRecord;
-  save(
-    record: AccountRecord,
-    expectedRevision: number | undefined,
-    ctx: OperationContext,
-  ): Promise<void>;
-  remove(id: string, expectedRevision: number, ctx: OperationContext): Promise<void>;
-  flush(): Promise<void>;
-}
-
-export interface CredentialStorePort {
-  encrypt(binding: CredentialBinding, payload: JsonValue, ctx: OperationContext): Promise<string>;
-  decrypt(
-    binding: CredentialBinding,
-    ciphertext: string,
-    ctx: OperationContext,
-  ): Promise<{ payload: JsonValue; needsReEncryption: boolean }>;
-}
+import type { AccountRepository } from '../persistence/account-repository';
+import type { CredentialStore } from '../persistence/credential-store';
 
 /** Provider operations commit through the shared repository; authentication stays provider-owned. */
 export interface AccountProvider {
@@ -52,10 +29,9 @@ export interface AccountProvider {
 }
 
 export interface AccountProviderServices {
-  repository: AccountRepositoryPort;
-  credentials: CredentialStorePort;
-  now: () => number;
-  logger?: StructuredLogger;
+  repository: AccountRepository;
+  credentials: CredentialStore;
+  logger: StructuredLogger;
 }
 
 export interface AccountProviderRegistration {
@@ -64,15 +40,4 @@ export interface AccountProviderRegistration {
     services: AccountProviderServices,
     signal: AbortSignal,
   ) => AccountProvider | Promise<AccountProvider>;
-}
-
-/** A synchronous atomic replacement defines the cancellation/commit boundary. */
-export interface AccountSnapshotStore {
-  read(): unknown;
-  write(snapshot: AccountSnapshot): void;
-}
-
-export interface AccountCipher {
-  encrypt(plaintext: string): Promise<string>;
-  decrypt(ciphertext: string): Promise<{ plaintext: string; needsReEncryption: boolean }>;
 }

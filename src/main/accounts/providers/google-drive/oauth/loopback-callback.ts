@@ -2,8 +2,13 @@ import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { assertNotCancelled, AccountError } from '@main/accounts/core/errors';
 import { nativeMessages } from '@main/native-messages';
-import { fallbackLanguage, type AppLanguage } from '@shared/language';
-import type { AuthorizationCallback } from '../ports';
+import type { AppLanguage } from '@shared/language';
+
+export interface AuthorizationCallback {
+  readonly redirectUri: string;
+  code: Promise<string>;
+  close(): Promise<void>;
+}
 
 const CALLBACK_PATH = '/oauth2/callback';
 const RESPONSE_HEADERS = {
@@ -30,7 +35,7 @@ function respond(response: ServerResponse, status: number, text: string): void {
 export async function listenForGoogleCallback(
   state: string,
   signal: AbortSignal,
-  getLanguage: () => AppLanguage = () => fallbackLanguage,
+  getLanguage: () => AppLanguage,
 ): Promise<AuthorizationCallback> {
   assertNotCancelled(signal);
   let origin = '';

@@ -1,17 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { shell } from 'electron';
 import { accountError, assertNotCancelled, AccountError } from '@main/accounts/core/errors';
 import { waitForAccountOperation } from '@main/accounts/core/operations';
 import type { OperationContext } from '@main/common/operation-context';
-import type {
-  AuthorizationEnvironment,
-  GoogleAccountGateway,
-  GoogleAuthorizationGrant,
-} from '../ports';
+import type { AppLanguage } from '@shared/language';
+import type { GoogleAuthorizationGrant, GoogleSdkGateway } from './google-sdk-gateway';
+import { listenForGoogleCallback } from './loopback-callback';
 
 export class GoogleAuthorizationFlow {
   constructor(
-    private readonly gateway: GoogleAccountGateway,
-    private readonly environment: AuthorizationEnvironment,
+    private readonly gateway: GoogleSdkGateway,
+    private readonly getLanguage: () => AppLanguage,
   ) {}
 
   async authorize(ctx: OperationContext, loginHint?: string): Promise<GoogleAuthorizationGrant> {
@@ -21,7 +20,7 @@ export class GoogleAuthorizationFlow {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const state = randomBytes(32).toString('base64url');
     const nonce = randomBytes(32).toString('base64url');
-    const callback = await this.environment.listen(state, signal);
+    const callback = await listenForGoogleCallback(state, signal, this.getLanguage);
 
     try {
       assertNotCancelled(signal);
@@ -33,7 +32,7 @@ export class GoogleAuthorizationFlow {
         loginHint,
       });
       try {
-        await waitForAccountOperation(this.environment.openBrowser(url), signal);
+        await waitForAccountOperation(shell.openExternal(url), signal);
       } catch (error) {
         assertNotCancelled(signal);
         throw new AccountError('BrowserUnavailable', error);

@@ -1,6 +1,4 @@
 import { StorageAccess, type StorageLogger } from '@main/storage';
-import type { LocalPlatform } from '@main/storage/providers/local/local-platform';
-import type { listLocalVolumes } from '@main/storage/providers/local/local-volumes';
 import type { AccountRuntime } from '../application-services';
 import { TransferService } from '../transfers/transfer-service';
 import { LocalPathBridge } from './local-path-bridge';
@@ -16,8 +14,6 @@ export interface StorageServicesOptions {
   getAccounts: (signal?: AbortSignal) => Promise<AccountRuntime>;
   logger: StorageLogger;
   providers: readonly StorageProviderIntegration[];
-  localVolumes?: typeof listLocalVolumes | undefined;
-  localPlatform?: LocalPlatform | undefined;
 }
 
 export interface StorageServices {
@@ -33,8 +29,6 @@ export function createStorageServices({
   getAccounts,
   logger,
   providers,
-  localVolumes,
-  localPlatform,
 }: StorageServicesOptions): StorageServices {
   const connections = new StorageConnectionManager(getAccounts, logger, providers);
   const storage = new StorageAccess(connections.registry);
@@ -49,8 +43,6 @@ export function createStorageServices({
   const localPathBridge = new LocalPathBridge({
     spaces,
     operations,
-    listVolumes: localVolumes,
-    platform: localPlatform,
   });
   const browser = new StorageBrowser({
     connections,

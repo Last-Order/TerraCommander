@@ -2,11 +2,20 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtempDisposable, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+vi.mock('@main/storage/providers/local/local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
+
 import { AdapterRegistry, StorageAccess } from '@main/storage';
 import { googleDriveAdapterFactory } from '@main/storage/providers/google-drive/google-drive-adapter';
 import { localAdapterFactory, localSpace } from '@main/storage/providers/local/local-adapter';
-import { createLocalPlatform } from '@main/storage/providers/local/local-platform';
+import {
+  isLocalCaseSensitive,
+  isValidLocalEntryName,
+} from '@main/storage/providers/local/local-platform';
 import type { Entry, EntryRef } from '@shared/storage';
 import type { StorageProvider } from '@shared/storage-browser';
 import { createStorageDirectory } from '../storage/storage-directory';
@@ -20,7 +29,7 @@ function buildOperations(
   providers: Record<string, StorageProvider>,
   semanticsByConn: Record<string, { allowsDuplicateNames: boolean; caseSensitive: boolean }>,
   validateEntryName?: (connectionId: string, name: string) => Promise<boolean>,
-): TransferOperations {
+): TransferOperations & Partial<StorageEntryOperations> {
   const ops: TransferOperations & Partial<StorageEntryOperations> = {
     spaceSemantics: async (ref: EntryRef) => semanticsByConn[ref.connectionId],
     spaceCapabilities: (ref: EntryRef, ctx) =>
@@ -44,12 +53,17 @@ function buildOperations(
       createStorageDirectory(ops as unknown as StorageEntryOperations, ref),
     file: (ref: EntryRef) => createStorageFile(ops as unknown as StorageEntryOperations, ref),
     resolveProvider: async (connectionId: string) => providers[connectionId] ?? 'local',
-    ...(validateEntryName ? { validateEntryName } : {}),
+    validateEntryName: validateEntryName ?? (async () => true),
+    canonicalEntryKey: async () => undefined,
   };
   return ops;
 }
 
 describe('TransferService cross-source transfers', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it.each(['session', 'one-shot'])('%s writes and move cleanup', async (writeMode) => {
     await using srcTmp = await mkdtempDisposable(join(tmpdir(), 'terra-xfer-src-'));
     await using dstTmp = await mkdtempDisposable(join(tmpdir(), 'terra-xfer-dst-'));
@@ -59,12 +73,13 @@ describe('TransferService cross-source transfers', () => {
     await mkdir(join(dstTmp.path, 'docs'));
     await writeFile(join(dstTmp.path, 'docs', 'a.txt'), 'old-content');
 
-    const platform = createLocalPlatform();
+    mockListVolumes.mockResolvedValue([srcTmp.path, dstTmp.path]);
+    const caseSensitive = isLocalCaseSensitive();
     const registry = new AdapterRegistry({
       credentials: { async resolve() {} },
       logger: { event() {} },
     });
-    registry.register(localAdapterFactory(async () => [srcTmp.path, dstTmp.path], platform));
+    registry.register(localAdapterFactory());
     await registry.connect({ id: 'src-conn', provider: 'local', configuration: {} });
     await registry.connect({ id: 'dst-conn', provider: 'local', configuration: {} });
 
@@ -73,10 +88,10 @@ describe('TransferService cross-source transfers', () => {
       storage,
       { 'src-conn': 'local', 'dst-conn': 'local' },
       {
-        'src-conn': { allowsDuplicateNames: false, caseSensitive: platform.caseSensitive },
-        'dst-conn': { allowsDuplicateNames: false, caseSensitive: platform.caseSensitive },
+        'src-conn': { allowsDuplicateNames: false, caseSensitive },
+        'dst-conn': { allowsDuplicateNames: false, caseSensitive },
       },
-      async (_conn, name) => platform.isValidEntryName(name),
+      async (_conn, name) => isValidLocalEntryName(name),
     );
     if (writeMode === 'one-shot') {
       ops.statEntry = async (ref, context) => {
@@ -89,8 +104,8 @@ describe('TransferService cross-source transfers', () => {
       };
     }
     const service = new TransferService(ops);
-    const srcRoot = localSpace('src-conn', srcTmp.path, platform).root;
-    const dstRoot = localSpace('dst-conn', dstTmp.path, platform).root;
+    const srcRoot = localSpace('src-conn', srcTmp.path).root;
+    const dstRoot = localSpace('dst-conn', dstTmp.path).root;
 
     try {
       const docsEntry = await storage.stat({ ...srcRoot, locator: 'docs' });
@@ -140,12 +155,13 @@ describe('TransferService cross-source transfers', () => {
     await mkdir(join(srcTmp.path, 'A'));
     await writeFile(join(srcTmp.path, 'A', 'file.txt'), 'payload');
 
-    const platform = createLocalPlatform();
+    mockListVolumes.mockResolvedValue([srcTmp.path, dstTmp.path]);
+    const caseSensitive = isLocalCaseSensitive();
     const registry = new AdapterRegistry({
       credentials: { async resolve() {} },
       logger: { event() {} },
     });
-    registry.register(localAdapterFactory(async () => [srcTmp.path, dstTmp.path], platform));
+    registry.register(localAdapterFactory());
     await registry.connect({ id: 'src-conn', provider: 'local', configuration: {} });
     await registry.connect({ id: 'dst-conn', provider: 'local', configuration: {} });
 
@@ -155,13 +171,13 @@ describe('TransferService cross-source transfers', () => {
       storage,
       { 'src-conn': 'local', 'dst-conn': 'local' },
       {
-        'src-conn': { allowsDuplicateNames: false, caseSensitive: platform.caseSensitive },
-        'dst-conn': { allowsDuplicateNames: false, caseSensitive: platform.caseSensitive },
+        'src-conn': { allowsDuplicateNames: false, caseSensitive },
+        'dst-conn': { allowsDuplicateNames: false, caseSensitive },
       },
     );
     const service = new TransferService(ops);
-    const srcRoot = localSpace('src-conn', srcTmp.path, platform).root;
-    const dstRoot = localSpace('dst-conn', dstTmp.path, platform).root;
+    const srcRoot = localSpace('src-conn', srcTmp.path).root;
+    const dstRoot = localSpace('dst-conn', dstTmp.path).root;
 
     try {
       const dirEntry = await storage.stat({ ...srcRoot, locator: 'A' });
@@ -278,7 +294,8 @@ describe('TransferService cross-source transfers', () => {
       },
       logger: { event() {} },
     });
-    registry.register(googleDriveAdapterFactory(request));
+    vi.stubGlobal('fetch', request);
+    registry.register(googleDriveAdapterFactory());
     await registry.connect({
       id: 'drive-a',
       provider: 'google-drive',
@@ -347,11 +364,9 @@ describe('TransferService cross-source transfers', () => {
       file: () => {
         throw new Error('unused');
       },
-      statEntry: async () => {
-        throw new Error('unused');
-      },
-      deleteEntry: async () => {},
       resolveProvider: async (id) => (id === 'drive' ? 'google-drive' : 'local'),
+      validateEntryName: async () => true,
+      canonicalEntryKey: async () => undefined,
     };
     const service = new TransferService(ops);
     const oneShotEntry: Entry = {

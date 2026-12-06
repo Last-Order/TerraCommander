@@ -34,7 +34,11 @@ function send(url: string, options: { method?: string; host?: string } = {}) {
 
 describe('Google OAuth loopback callback', () => {
   it('ignores invalid requests, accepts the matching response once, and closes its port', async () => {
-    const callback = await listenForGoogleCallback('expected-state', new AbortController().signal);
+    const callback = await listenForGoogleCallback(
+      'expected-state',
+      new AbortController().signal,
+      () => 'en',
+    );
     try {
       expect(new URL(callback.redirectUri).hostname).toBe('127.0.0.1');
       const invalid = [
@@ -79,7 +83,7 @@ describe('Google OAuth loopback callback', () => {
       await callback.close();
     }
 
-    const pending = await listenForGoogleCallback('next-state', controller.signal);
+    const pending = await listenForGoogleCallback('next-state', controller.signal, () => 'en');
     const cancelled = expect(pending.code).rejects.toMatchObject({ code: 'Cancelled' });
     controller.abort();
     await cancelled;
@@ -90,7 +94,9 @@ describe('Google OAuth loopback callback', () => {
   it('refuses an already-cancelled attempt before opening a port', async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(listenForGoogleCallback('unused-state', controller.signal)).rejects.toMatchObject({
+    await expect(
+      listenForGoogleCallback('unused-state', controller.signal, () => 'en'),
+    ).rejects.toMatchObject({
       code: 'Cancelled',
     });
   });

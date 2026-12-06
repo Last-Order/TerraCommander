@@ -7,7 +7,7 @@ import { byteCountSchema, parse } from './validation';
 export function managedRead(
   providerHandle: ReadHandle,
   context: OperationContext,
-  releaseLease: () => void = () => {},
+  releaseLease: () => void,
   emitProgress = true,
 ): ReadHandle {
   if (

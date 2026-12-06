@@ -71,11 +71,6 @@ export class AccountProviderRegistry {
     this.entries.set(descriptor.id, { descriptor, service });
   }
 
-  list(): AccountProviderDescriptor[] {
-    this.assertOpen();
-    return [...this.entries.values()].map((entry) => structuredClone(entry.descriptor));
-  }
-
   descriptor(id: string): AccountProviderDescriptor {
     this.assertOpen();
     const entry = this.entries.get(id);

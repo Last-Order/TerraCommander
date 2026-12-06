@@ -11,7 +11,7 @@ import {
   writeTargetSchema,
 } from '../core/validation';
 
-export const checkpointSchema = z.strictObject({
+const checkpointSchema = z.strictObject({
   version: z.literal(1),
   id: z.string().min(1),
   connectionId: z.string().min(1),

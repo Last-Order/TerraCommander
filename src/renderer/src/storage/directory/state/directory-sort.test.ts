@@ -1,11 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_DIRECTORY_SORT,
-  DIRECTORY_SORT_STORAGE_KEY,
-  loadDirectorySort,
-  saveDirectorySort,
-  toggleDirectorySort,
-} from './directory-sort';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const storageKey = 'terra-commander:directory-sort';
+const defaultSort = { field: 'name', direction: 'ascending' } as const;
 
 function createMemoryStorage() {
   const map = new Map<string, string>();
@@ -20,41 +16,64 @@ function createMemoryStorage() {
   };
 }
 
+async function loadFreshStore(storage = createMemoryStorage()) {
+  vi.resetModules();
+  vi.stubGlobal('window', { localStorage: storage });
+  const { useDirectorySortStore } = await import('./directory-sort');
+  return { store: useDirectorySortStore, storage };
+}
+
 describe('directory-sort', () => {
-  it('cycles non-default fields through ascending, descending, and back to default', () => {
-    const sizeAsc = toggleDirectorySort(DEFAULT_DIRECTORY_SORT, 'size');
-    expect(sizeAsc).toEqual({ field: 'size', direction: 'ascending' });
-
-    const sizeDesc = toggleDirectorySort(sizeAsc, 'size');
-    expect(sizeDesc).toEqual({ field: 'size', direction: 'descending' });
-
-    expect(toggleDirectorySort(sizeDesc, 'size')).toEqual(DEFAULT_DIRECTORY_SORT);
-
-    const modifiedAsc = toggleDirectorySort(sizeAsc, 'modifiedAt');
-    expect(modifiedAsc).toEqual({ field: 'modifiedAt', direction: 'ascending' });
-
-    const modifiedDesc = toggleDirectorySort(modifiedAsc, 'modifiedAt');
-    expect(modifiedDesc).toEqual({ field: 'modifiedAt', direction: 'descending' });
-
-    expect(toggleDirectorySort(modifiedDesc, 'modifiedAt')).toEqual(DEFAULT_DIRECTORY_SORT);
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('toggles the default name column between ascending and descending and resets to ascending on field switch', () => {
-    const descending = toggleDirectorySort(DEFAULT_DIRECTORY_SORT, 'name');
-    expect(descending).toEqual({ field: 'name', direction: 'descending' });
-    expect(toggleDirectorySort(descending, 'name')).toEqual(DEFAULT_DIRECTORY_SORT);
-    expect(toggleDirectorySort(descending, 'size')).toEqual({
-      field: 'size',
-      direction: 'ascending',
-    });
+  it('cycles non-default fields through ascending, descending, and back to default', async () => {
+    const { store } = await loadFreshStore();
+
+    store.getState().toggleSort('size');
+    expect(store.getState().sort).toEqual({ field: 'size', direction: 'ascending' });
+
+    store.getState().toggleSort('size');
+    expect(store.getState().sort).toEqual({ field: 'size', direction: 'descending' });
+
+    store.getState().toggleSort('size');
+    expect(store.getState().sort).toEqual(defaultSort);
+
+    store.getState().toggleSort('size');
+    store.getState().toggleSort('modifiedAt');
+    expect(store.getState().sort).toEqual({ field: 'modifiedAt', direction: 'ascending' });
+
+    store.getState().toggleSort('modifiedAt');
+    expect(store.getState().sort).toEqual({ field: 'modifiedAt', direction: 'descending' });
+
+    store.getState().toggleSort('modifiedAt');
+    expect(store.getState().sort).toEqual(defaultSort);
   });
 
-  it('persists sort state and falls back to default on missing or malformed values', () => {
+  it('toggles the default name column between ascending and descending and resets to ascending on field switch', async () => {
+    const { store } = await loadFreshStore();
+
+    store.getState().toggleSort('name');
+    expect(store.getState().sort).toEqual({ field: 'name', direction: 'descending' });
+
+    store.getState().toggleSort('name');
+    expect(store.getState().sort).toEqual(defaultSort);
+
+    store.getState().toggleSort('name');
+    store.getState().toggleSort('size');
+    expect(store.getState().sort).toEqual({ field: 'size', direction: 'ascending' });
+  });
+
+  it('persists sort state and falls back to default on missing or malformed values', async () => {
     const storage = createMemoryStorage();
-    expect(loadDirectorySort(storage)).toEqual(DEFAULT_DIRECTORY_SORT);
+    const initial = await loadFreshStore(storage);
+    expect(initial.store.getState().sort).toEqual(defaultSort);
 
-    saveDirectorySort({ field: 'size', direction: 'descending' }, storage);
-    expect(loadDirectorySort(storage)).toEqual({ field: 'size', direction: 'descending' });
+    initial.store.getState().toggleSort('size');
+    initial.store.getState().toggleSort('size');
+    const restored = await loadFreshStore(storage);
+    expect(restored.store.getState().sort).toEqual({ field: 'size', direction: 'descending' });
 
     for (const invalid of [
       '',
@@ -62,8 +81,9 @@ describe('directory-sort', () => {
       '{"field":"unknown","direction":"ascending"}',
       '{"field":"name","direction":"up"}',
     ]) {
-      storage.setItem(DIRECTORY_SORT_STORAGE_KEY, invalid);
-      expect(loadDirectorySort(storage)).toEqual(DEFAULT_DIRECTORY_SORT);
+      storage.setItem(storageKey, invalid);
+      const loaded = await loadFreshStore(storage);
+      expect(loaded.store.getState().sort).toEqual(defaultSort);
     }
   });
 });

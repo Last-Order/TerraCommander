@@ -10,12 +10,14 @@ import { registerIpcHandlers } from './ipc';
 import { nativeMessages } from './native-messages';
 import { isTrustedRenderer } from './security';
 import { ApplicationServices } from './services/application-services';
-import { createDesktopLanguagePreferences } from './services/preferences/desktop-language-preferences';
-import type { LanguagePreferencesPort } from './services/preferences/language-preferences';
+import {
+  LanguagePreferences,
+  type LanguagePreferencesPort,
+} from './services/preferences/language-preferences';
 
 let mainWindow: BrowserWindow | null = null;
 let languagePreferences: LanguagePreferencesPort | undefined;
-const services = new ApplicationServices({ whenReady: () => app.whenReady(), getLanguage });
+const services = new ApplicationServices(getLanguage);
 let shutdownStarted = false;
 let shutdownComplete = false;
 const developmentUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
@@ -100,9 +102,7 @@ void app
     });
     session.defaultSession.setPermissionCheckHandler(() => false);
 
-    const preferences = createDesktopLanguagePreferences(profilePath, () =>
-      app.getPreferredSystemLanguages(),
-    );
+    const preferences = new LanguagePreferences();
     languagePreferences = preferences;
     setApplicationMenu(getLanguage());
     registerIpcHandlers(() => mainWindow, entryUrl, services, {

@@ -1,15 +1,53 @@
+import { mkdtempDisposable } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+
+const mockCrypto = vi.hoisted(() => ({
+  isAsyncEncryptionAvailable: vi.fn(async () => true),
+  encryptStringAsync: vi.fn(async (plaintext: string) => Buffer.from(`test:${plaintext}`, 'utf8')),
+  decryptStringAsync: vi.fn(async (bytes: Buffer) => ({
+    result: bytes.toString('utf8').slice('test:'.length),
+    shouldReEncrypt: false,
+  })),
+}));
+
+vi.mock('electron', () => ({ safeStorage: mockCrypto }));
+
 import { deferred } from '@main/testing/deferred';
 import type { AccountProviderDescriptor } from '@shared/accounts';
-import { createAccountServices } from '../runtime/account-services';
-import { FakeAccountCipher, MemoryAccountStore } from '../testing/fixtures';
+import { AccountRepository } from '../persistence/account-repository';
+import { CredentialStore } from '../persistence/credential-store';
 import { KeyAccountProvider } from '../testing/key-account-provider';
+import { AccountCredentialResolver } from './account-credential-resolver';
+import { AccountManager } from './account-manager';
+import { AccountProviderRegistry } from './account-provider-registry';
 import { AccountError } from './errors';
 import type {
   AccountProvider,
   AccountProviderRegistration,
   AccountProviderServices,
 } from './ports';
+
+function createRuntime(directory: string, registrations: AccountProviderRegistration[] = []) {
+  const repository = new AccountRepository(directory);
+  const credentials = new CredentialStore();
+  const providers = new AccountProviderRegistry({
+    repository,
+    credentials,
+    logger: { event() {} },
+  });
+  for (const registration of registrations) providers.register(registration);
+  const accounts = new AccountManager(repository, providers);
+  return {
+    repository,
+    accounts,
+    credentials: new AccountCredentialResolver(repository, providers, (id) =>
+      accounts.assertAccountAvailable(id),
+    ),
+    dispose: () => accounts.dispose(),
+  };
+}
 
 function keyRegistration(id: string) {
   const descriptor: AccountProviderDescriptor = {
@@ -39,15 +77,10 @@ const setup = (secret = 'private-key') => ({
 
 describe('cross-provider account management', () => {
   it('supports independent key-based providers and provider-scoped identities', async () => {
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-mgr-'));
     const alpha = keyRegistration('alpha');
     const beta = keyRegistration('beta');
-    const store = new MemoryAccountStore();
-    const runtime = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [alpha, beta],
-    });
-    expect(runtime.accounts.listProviders()).toHaveLength(2);
+    const runtime = createRuntime(directory.path, [alpha, beta]);
     expect(await runtime.accounts.list()).toEqual([]);
     expect(alpha.create).not.toHaveBeenCalled();
     const first = await runtime.accounts.add('alpha', setup());
@@ -55,7 +88,8 @@ describe('cross-provider account management', () => {
     expect(first.id).not.toBe(second.id);
     expect(first.provider).toBe('alpha');
     expect(second.provider).toBe('beta');
-    expect(store.records[0]?.identityKey).toBe(store.records[1]?.identityKey);
+    const records = runtime.repository.list();
+    expect(records[0]?.identityKey).toBe(records[1]?.identityKey);
     const definition = runtime.accounts.getConnectionDefinition(second.id);
     expect(await runtime.credentials.resolve(definition.credentialRef!, {})).toEqual({
       key: 'another-private-key',
@@ -69,27 +103,19 @@ describe('cross-provider account management', () => {
   });
 
   it('lists restored metadata without loading providers and removes an unavailable provider locally', async () => {
-    const store = new MemoryAccountStore();
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-mgr-'));
     const registration = keyRegistration('keys');
-    const first = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const first = createRuntime(directory.path, [registration]);
     const account = await first.accounts.add('keys', setup());
     await first.dispose();
     registration.create.mockClear();
-    const restored = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const restored = createRuntime(directory.path, [registration]);
     expect(await restored.accounts.list()).toEqual([
       expect.objectContaining({ id: account.id, authorization: 'unchecked' }),
     ]);
     expect(registration.create).not.toHaveBeenCalled();
     await restored.dispose();
-    const unavailable = createAccountServices({ store, cipher: new FakeAccountCipher() });
+    const unavailable = createRuntime(directory.path);
     await expect(unavailable.accounts.verify(account.id)).rejects.toMatchObject({
       code: 'Unsupported',
     });
@@ -100,23 +126,15 @@ describe('cross-provider account management', () => {
   });
 
   it('checks capabilities and authentication methods before loading a provider', async () => {
-    const store = new MemoryAccountStore();
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-mgr-'));
     const registration = keyRegistration('keys');
-    const first = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const first = createRuntime(directory.path, [registration]);
     const account = await first.accounts.add('keys', setup());
     await first.dispose();
     registration.create.mockClear();
     registration.descriptor.capabilities.verify = false;
     registration.descriptor.capabilities.updateAuthentication = false;
-    const restored = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const restored = createRuntime(directory.path, [registration]);
     await expect(restored.accounts.verify(account.id)).rejects.toMatchObject({
       code: 'Unsupported',
     });
@@ -126,31 +144,20 @@ describe('cross-provider account management', () => {
     await expect(restored.accounts.add('keys', { method: 'browser' })).rejects.toMatchObject({
       code: 'Unsupported',
     });
-    const descriptors = restored.accounts.listProviders();
-    descriptors[0]!.name = 'mutated';
-    expect(restored.accounts.listProviders()[0]?.name).toBe('keys');
     expect(registration.create).not.toHaveBeenCalled();
     await restored.dispose();
   });
 
   it('isolates initialization errors and retries only on a later explicit operation', async () => {
-    const store = new MemoryAccountStore();
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-mgr-'));
     const alpha = keyRegistration('alpha');
     const beta = keyRegistration('beta');
-    const first = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [alpha, beta],
-    });
+    const first = createRuntime(directory.path, [alpha, beta]);
     const one = await first.accounts.add('alpha', setup());
     const two = await first.accounts.add('beta', setup());
     await first.dispose();
     alpha.create.mockRejectedValueOnce(new AccountError('ClientConfigurationInvalid'));
-    const restored = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [alpha, beta],
-    });
+    const restored = createRuntime(directory.path, [alpha, beta]);
     await expect(restored.accounts.verify(one.id)).rejects.toMatchObject({
       code: 'ClientConfigurationInvalid',
     });
@@ -161,13 +168,9 @@ describe('cross-provider account management', () => {
   });
 
   it('does not publish account or credential operations after removal while a provider is loading', async () => {
-    const store = new MemoryAccountStore();
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-mgr-'));
     const registration = keyRegistration('keys');
-    const first = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const first = createRuntime(directory.path, [registration]);
     const account = await first.accounts.add('keys', setup());
     const definition = first.accounts.getConnectionDefinition(account.id);
     await first.dispose();
@@ -177,11 +180,7 @@ describe('cross-provider account management', () => {
       provider = new KeyAccountProvider('keys', services);
       return pending.promise;
     });
-    const restored = createAccountServices({
-      store,
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const restored = createRuntime(directory.path, [registration]);
     const checking = restored.accounts.verify(account.id);
     const rejectedCheck = expect(checking).rejects.toMatchObject({ code: 'Cancelled' });
     const resolving = restored.credentials.resolve(definition.credentialRef!, {});
@@ -198,17 +197,14 @@ describe('cross-provider account management', () => {
   });
 
   it('disposes a factory result that reports the wrong provider identity', async () => {
+    await using directory = await mkdtempDisposable(join(tmpdir(), 'terra-account-mgr-'));
     const registration = keyRegistration('expected');
     let wrong: KeyAccountProvider | undefined;
     registration.create.mockImplementation((services) => {
       wrong = new KeyAccountProvider('other', services);
       return wrong;
     });
-    const runtime = createAccountServices({
-      store: new MemoryAccountStore(),
-      cipher: new FakeAccountCipher(),
-      providers: [registration],
-    });
+    const runtime = createRuntime(directory.path, [registration]);
     await expect(runtime.accounts.add('expected', setup())).rejects.toMatchObject({
       code: 'InvalidResponse',
     });

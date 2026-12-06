@@ -1,17 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const native = vi.hoisted(() => ({
+  isAsyncEncryptionAvailable: vi.fn(async () => true),
+  encryptStringAsync: vi.fn(async (_plaintext: string) => Buffer.from('opaque-os-ciphertext')),
+  decryptStringAsync: vi.fn(async (_bytes: Buffer) => ({
+    result: 'private-refresh',
+    shouldReEncrypt: true,
+  })),
+}));
+
+vi.mock('electron', () => ({ safeStorage: native }));
+
 import { SafeStorageAccountCipher } from './safe-storage-cipher';
 
 describe('OS account encryption', () => {
   it('uses only the async OS encryption API and propagates the re-encryption hint', async () => {
-    const native = {
-      isAsyncEncryptionAvailable: vi.fn(async () => true),
-      encryptStringAsync: vi.fn(async (_plaintext: string) => Buffer.from('opaque-os-ciphertext')),
-      decryptStringAsync: vi.fn(async (_bytes: Buffer) => ({
-        result: 'private-refresh',
-        shouldReEncrypt: true,
-      })),
-    };
-    const cipher = new SafeStorageAccountCipher(native);
+    const cipher = new SafeStorageAccountCipher();
     const encrypted = await cipher.encrypt('private-refresh');
     expect(encrypted).not.toContain('private-refresh');
     expect(await cipher.decrypt(encrypted)).toEqual({

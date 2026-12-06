@@ -62,13 +62,13 @@ describe('stream lifecycle', () => {
 
   it('finishes naturally without premature-close errors and verifies content length', async () => {
     const disposal = vi.fn();
-    const handle = managedRead(readHandle(Buffer.from('abcdef'), disposal), {});
+    const handle = managedRead(readHandle(Buffer.from('abcdef'), disposal), {}, () => {});
     const chunks: Uint8Array[] = [];
     for await (const chunk of handle.stream) chunks.push(chunk as Uint8Array);
     await handle.dispose();
     expect(Buffer.concat(chunks).toString()).toBe('abcdef');
     expect(disposal).toHaveBeenCalledTimes(1);
-    const truncated = managedRead({ ...readHandle(Buffer.from('abc')), length: 5 }, {});
+    const truncated = managedRead({ ...readHandle(Buffer.from('abc')), length: 5 }, {}, () => {});
     await expect(
       (async () => {
         for await (const _chunk of truncated.stream) {
@@ -92,7 +92,11 @@ describe('stream lifecycle', () => {
 
   it('keeps caller cancellation active throughout consumption and redacts stream errors', async () => {
     const controller = new AbortController();
-    const handle = managedRead(readHandle(Buffer.from('test')), { signal: controller.signal });
+    const handle = managedRead(
+      readHandle(Buffer.from('test')),
+      { signal: controller.signal },
+      () => {},
+    );
     controller.abort();
     await expect(
       (async () => {
@@ -113,6 +117,7 @@ describe('stream lifecycle', () => {
         },
       },
       {},
+      () => {},
     );
     const failure = await (async () => {
       for await (const _chunk of wrapped.stream) {

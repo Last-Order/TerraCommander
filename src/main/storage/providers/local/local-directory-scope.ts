@@ -8,7 +8,7 @@ import type {
 } from '@main/storage/core/contracts';
 import { StorageError, throwIfAborted } from '@main/storage/core/errors';
 import type { Entry, EntryRef } from '@shared/storage';
-import { joinLocalLocator, type LocalPlatform } from './local-platform';
+import { isValidLocalEntryName, joinLocalLocator } from './local-platform';
 
 const localScopeBrand = Symbol('LocalDirectoryScope');
 
@@ -27,7 +27,7 @@ function sameDirectory(current: BigIntStats | undefined, expected: BigIntStats):
   );
 }
 
-export interface LocalDirectoryScopeDeps {
+interface LocalDirectoryScopeDeps {
   locate(
     ref: EntryRef,
     signal?: AbortSignal,
@@ -39,7 +39,6 @@ export interface LocalDirectoryScopeDeps {
     info: BigIntStats,
     signal?: AbortSignal,
   ): Promise<Entry>;
-  platform: LocalPlatform;
   mapError(error: unknown, signal?: AbortSignal): never;
 }
 
@@ -105,7 +104,7 @@ export async function createLocalDirectoryScope(
 
     async ensureDirectory(parent, name, { replace }, ctx = {}): Promise<EnsureDirectoryResult> {
       throwIfAborted(ctx.signal);
-      if (!deps.platform.isValidEntryName(name)) {
+      if (!isValidLocalEntryName(name)) {
         throw new StorageError('InvalidArgument');
       }
       const locatedParent = await deps.locate(parent, ctx.signal);

@@ -21,7 +21,6 @@ export interface BatchDiscoveryConfig<TItem, TDefinitions extends TaskDefinition
     context: TaskGroupPreparationContext<TDefinitions>,
   ) => Promise<boolean | void>;
   beforeDirectory?: (item: TItem, context: TaskGroupPreparationContext<TDefinitions>) => boolean;
-  afterDirectory?: () => void;
 }
 
 /** Runs stack-based DFS discovery and backpressure-aware enqueueing for a transfer batch. */
@@ -70,7 +69,6 @@ export async function prepareBatchGroup<TItem, TDefinitions extends TaskDefiniti
       context.reportIssue({ label: config.getItemLabel(item), failure: toTaskFailure(error) });
     } finally {
       activeDirectory = undefined;
-      config.afterDirectory?.();
     }
   };
 

@@ -1,14 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import {
-  clampColumnWidth,
-  DEFAULT_DIRECTORY_COLUMN_WIDTHS,
-  DIRECTORY_COLUMN_LIMITS,
-  DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY,
-  DIRECTORY_NAME_MIN_WIDTH,
-  loadDirectoryColumnWidths,
-  resizeDirectoryColumns,
-  saveDirectoryColumnWidths,
-} from './directory-columns';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DIRECTORY_NAME_MIN_WIDTH, resizeDirectoryColumns } from './directory-columns';
+
+const storageKey = 'terra-commander:directory-column-widths';
+const defaultWidths = { modifiedAt: 208, size: 112 };
 
 function createMemoryStorage() {
   const map = new Map<string, string>();
@@ -20,106 +14,114 @@ function createMemoryStorage() {
   };
 }
 
-describe('directory-columns', () => {
-  it('rounds fractional widths and falls back to defaults for non-finite widths', () => {
-    expect(clampColumnWidth('modifiedAt', 210.6)).toBe(211);
-    expect(clampColumnWidth('modifiedAt', Number.NaN)).toBe(
-      DIRECTORY_COLUMN_LIMITS.modifiedAt.defaultWidth,
-    );
+async function loadFreshColumns(storage = createMemoryStorage()) {
+  vi.resetModules();
+  vi.stubGlobal('window', { localStorage: storage });
+  const module = await import('./directory-columns');
+  return { ...module, storage };
+}
 
-    expect(clampColumnWidth('size', Number.POSITIVE_INFINITY)).toBe(
-      DIRECTORY_COLUMN_LIMITS.size.defaultWidth,
-    );
+describe('directory-columns', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('rounds fractional widths and falls back to defaults for non-finite widths', async () => {
+    const { useDirectoryColumnWidthsStore } = await loadFreshColumns();
+    useDirectoryColumnWidthsStore.getState().setWidths({ modifiedAt: 210.6, size: 112 });
+    expect(useDirectoryColumnWidthsStore.getState().widths).toEqual({ modifiedAt: 211, size: 112 });
+
+    useDirectoryColumnWidthsStore
+      .getState()
+      .setWidths({ modifiedAt: Number.NaN, size: Number.POSITIVE_INFINITY });
+    expect(useDirectoryColumnWidthsStore.getState().widths).toEqual(defaultWidths);
   });
 
   it('resizes the modifiedAt column within its min/max and protects the name column min width', () => {
-    const start = DEFAULT_DIRECTORY_COLUMN_WIDTHS;
-
-    expect(resizeDirectoryColumns(start, 'modifiedAt', -50, 1000)).toEqual({
+    expect(resizeDirectoryColumns(defaultWidths, 'modifiedAt', -50, 1000)).toEqual({
       modifiedAt: 258,
       size: 112,
     });
-    expect(resizeDirectoryColumns(start, 'modifiedAt', 50, 1000)).toEqual({
+    expect(resizeDirectoryColumns(defaultWidths, 'modifiedAt', 50, 1000)).toEqual({
       modifiedAt: 158,
       size: 112,
     });
 
     // Clamped at max and min
-    expect(resizeDirectoryColumns(start, 'modifiedAt', -500, 1000)).toEqual({
-      modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.maxWidth,
+    expect(resizeDirectoryColumns(defaultWidths, 'modifiedAt', -500, 1000)).toEqual({
+      modifiedAt: 360,
       size: 112,
     });
-    expect(resizeDirectoryColumns(start, 'modifiedAt', 500, 1000)).toEqual({
-      modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.minWidth,
+    expect(resizeDirectoryColumns(defaultWidths, 'modifiedAt', 500, 1000)).toEqual({
+      modifiedAt: 120,
       size: 112,
     });
 
     // Narrow table: cannot shrink name column below DIRECTORY_NAME_MIN_WIDTH
-    const narrowTableWidth = DIRECTORY_NAME_MIN_WIDTH + 20 + start.modifiedAt + start.size;
-    expect(resizeDirectoryColumns(start, 'modifiedAt', -100, narrowTableWidth)).toEqual({
-      modifiedAt: start.modifiedAt + 20,
-      size: start.size,
+    const narrowTableWidth =
+      DIRECTORY_NAME_MIN_WIDTH + 20 + defaultWidths.modifiedAt + defaultWidths.size;
+    expect(resizeDirectoryColumns(defaultWidths, 'modifiedAt', -100, narrowTableWidth)).toEqual({
+      modifiedAt: defaultWidths.modifiedAt + 20,
+      size: defaultWidths.size,
     });
   });
 
   it('resizes the size column while adjusting modifiedAt and overflowing into name when needed', () => {
-    const start = DEFAULT_DIRECTORY_COLUMN_WIDTHS;
-
     // Drag left: widens size, narrows modifiedAt, keeps name fixed
-    expect(resizeDirectoryColumns(start, 'size', -40, 1000)).toEqual({
+    expect(resizeDirectoryColumns(defaultWidths, 'size', -40, 1000)).toEqual({
       modifiedAt: 168,
       size: 152,
     });
 
     // Drag right: narrows size down to minWidth, widens modifiedAt
-    expect(resizeDirectoryColumns(start, 'size', 100, 1000)).toEqual({
+    expect(resizeDirectoryColumns(defaultWidths, 'size', 100, 1000)).toEqual({
       modifiedAt: 240,
-      size: DIRECTORY_COLUMN_LIMITS.size.minWidth,
+      size: 80,
     });
 
     // Drag left past modifiedAt minWidth: modifiedAt clamps at min, size continues to grow up to max
-    expect(resizeDirectoryColumns(start, 'size', -200, 1000)).toEqual({
-      modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.minWidth,
-      size: DIRECTORY_COLUMN_LIMITS.size.maxWidth,
+    expect(resizeDirectoryColumns(defaultWidths, 'size', -200, 1000)).toEqual({
+      modifiedAt: 120,
+      size: 240,
     });
 
     // Narrow table: size cannot grow past remaining room above name + modifiedAt minimums
-    const narrowStart = {
-      modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.minWidth + 30,
-      size: start.size,
-    };
+    const narrowStart = { modifiedAt: 150, size: defaultWidths.size };
     const narrowTableWidth = DIRECTORY_NAME_MIN_WIDTH + narrowStart.modifiedAt + narrowStart.size;
     expect(resizeDirectoryColumns(narrowStart, 'size', -200, narrowTableWidth)).toEqual({
-      modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.minWidth,
+      modifiedAt: 120,
       size: narrowStart.size + 30,
     });
   });
 
-  it('persists, clamps, and safely parses stored column widths', () => {
+  it('persists, clamps, and safely parses stored column widths', async () => {
     const storage = createMemoryStorage();
-    expect(loadDirectoryColumnWidths(storage)).toEqual(DEFAULT_DIRECTORY_COLUMN_WIDTHS);
+    const initial = await loadFreshColumns(storage);
+    expect(initial.useDirectoryColumnWidthsStore.getState().widths).toEqual(defaultWidths);
 
-    saveDirectoryColumnWidths({ modifiedAt: 260, size: 140 }, storage);
-    expect(loadDirectoryColumnWidths(storage)).toEqual({ modifiedAt: 260, size: 140 });
+    initial.saveDirectoryColumnWidths({ modifiedAt: 260, size: 140 });
+    expect(
+      (await loadFreshColumns(storage)).useDirectoryColumnWidthsStore.getState().widths,
+    ).toEqual({ modifiedAt: 260, size: 140 });
 
     // Out-of-range stored values are clamped
-    storage.setItem(DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY, '{"modifiedAt":999,"size":10}');
-    expect(loadDirectoryColumnWidths(storage)).toEqual({
-      modifiedAt: DIRECTORY_COLUMN_LIMITS.modifiedAt.maxWidth,
-      size: DIRECTORY_COLUMN_LIMITS.size.minWidth,
-    });
+    storage.setItem(storageKey, '{"modifiedAt":999,"size":10}');
+    expect(
+      (await loadFreshColumns(storage)).useDirectoryColumnWidthsStore.getState().widths,
+    ).toEqual({ modifiedAt: 360, size: 80 });
 
     // Partial stored values fall back per-column
-    storage.setItem(DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY, '{"modifiedAt":250}');
-    expect(loadDirectoryColumnWidths(storage)).toEqual({
-      modifiedAt: 250,
-      size: DIRECTORY_COLUMN_LIMITS.size.defaultWidth,
-    });
+    storage.setItem(storageKey, '{"modifiedAt":250}');
+    expect(
+      (await loadFreshColumns(storage)).useDirectoryColumnWidthsStore.getState().widths,
+    ).toEqual({ modifiedAt: 250, size: 112 });
 
     // Malformed values fall back to defaults
     for (const invalid of ['', 'not-json', 'null', '123']) {
-      storage.setItem(DIRECTORY_COLUMN_WIDTHS_STORAGE_KEY, invalid);
-      expect(loadDirectoryColumnWidths(storage)).toEqual(DEFAULT_DIRECTORY_COLUMN_WIDTHS);
+      storage.setItem(storageKey, invalid);
+      expect(
+        (await loadFreshColumns(storage)).useDirectoryColumnWidthsStore.getState().widths,
+      ).toEqual(defaultWidths);
     }
   });
 });

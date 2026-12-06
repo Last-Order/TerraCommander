@@ -96,7 +96,7 @@ export function myDriveSpace(connectionId: string): Space {
   return driveSpace(connectionId, myDriveId, { messageKey: 'myDrive' }, 'root');
 }
 
-export function googleDriveAdapterFactory(request: typeof fetch = fetch): AdapterFactory {
+export function googleDriveAdapterFactory(): AdapterFactory {
   return {
     provider: 'google-drive',
     async create(connection, { credentials, logger }, context) {
@@ -105,7 +105,7 @@ export function googleDriveAdapterFactory(request: typeof fetch = fetch): Adapte
       if (!matchesGoogleDriveAuthorization(authorization, connection)) {
         throw new StorageError('AuthRequired');
       }
-      return new GoogleDriveAdapter(authorization, request, logger);
+      return new GoogleDriveAdapter(authorization, logger);
     },
   };
 }
@@ -115,7 +115,6 @@ class GoogleDriveAdapter implements StorageAdapter {
 
   constructor(
     private readonly authorization: GoogleDriveAuthorization,
-    private readonly request: typeof fetch,
     private readonly logger: StorageLogger,
   ) {
     this.connectionId = authorization.connectionId;
@@ -261,10 +260,9 @@ class GoogleDriveAdapter implements StorageAdapter {
     return readGoogleDriveContent(
       ref.locator,
       this.authorization,
-      this.request,
+      this.logger,
       context,
       options.range,
-      this.logger,
     );
   }
 
@@ -317,7 +315,6 @@ class GoogleDriveAdapter implements StorageAdapter {
         reconcile: async (operation) => complete(await this.getFile(ref, operation, fields)),
       },
       this.authorization,
-      this.request,
     );
   }
 
@@ -485,18 +482,15 @@ class GoogleDriveAdapter implements StorageAdapter {
     const signal = context.signal ? AbortSignal.any([timeout, context.signal]) : timeout;
     let response: Response | undefined;
     try {
-      response = await this.request(
-        `https://www.googleapis.com/drive/v3/${path}?${params.toString()}`,
-        {
-          ...update,
-          headers: {
-            Authorization: 'Bearer ' + accessToken,
-            ...(update.body ? { 'Content-Type': 'application/json' } : {}),
-          },
-          redirect: 'error',
-          signal,
+      response = await fetch(`https://www.googleapis.com/drive/v3/${path}?${params.toString()}`, {
+        ...update,
+        headers: {
+          Authorization: 'Bearer ' + accessToken,
+          ...(update.body ? { 'Content-Type': 'application/json' } : {}),
         },
-      );
+        redirect: 'error',
+        signal,
+      });
       const payload: unknown = await response.json().catch(() => undefined);
       throwIfAborted(context.signal);
       if (timeout.aborted) throw new StorageError('NetworkError');

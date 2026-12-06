@@ -1,53 +1,61 @@
-import { mkdtempDisposable } from 'node:fs/promises';
+import { mkdtempDisposable, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import Store from 'electron-store';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  userData: '',
+  warn: vi.fn(),
+}));
+
+vi.mock('electron', () => ({
+  app: { getPath: () => mocks.userData },
+}));
+
+vi.mock('electron-log/main', () => ({
+  default: { warn: mocks.warn },
+}));
+
 import {
   defaultTransferConcurrency,
   maxTransferConcurrency,
   minTransferConcurrency,
 } from '@shared/tasks';
-import { createDesktopTransferPreferences } from './desktop-transfer-preferences';
 import { TransferPreferences } from './transfer-preferences';
 
 describe('transfer preferences', () => {
-  it('defaults to the built-in concurrency limit and ignores invalid stored values', () => {
-    const onWarn = vi.fn();
-    expect(
-      new TransferPreferences({ read: () => undefined, write: () => {} }, onWarn).get(),
-    ).toEqual({
-      concurrencyLimit: defaultTransferConcurrency,
-    });
-    expect(new TransferPreferences({ read: () => 0, write: () => {} }, onWarn).get()).toEqual({
-      concurrencyLimit: defaultTransferConcurrency,
-    });
-    expect(
-      new TransferPreferences(
-        { read: () => maxTransferConcurrency + 1, write: () => {} },
-        onWarn,
-      ).get(),
-    ).toEqual({
-      concurrencyLimit: defaultTransferConcurrency,
-    });
-    expect(new TransferPreferences({ read: () => '8', write: () => {} }, onWarn).get()).toEqual({
-      concurrencyLimit: defaultTransferConcurrency,
-    });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    mocks.warn.mockReset();
   });
 
-  it('persists valid limits, notifies subscribers, and preserves state on write failure', () => {
-    let saved: unknown = 4;
-    let failWrites = false;
-    const onWarn = vi.fn();
-    const preferences = new TransferPreferences(
-      {
-        read: () => saved,
-        write: (value) => {
-          if (failWrites) throw new Error('disk full');
-          saved = value;
-        },
-      },
-      onWarn,
+  it('defaults to the built-in concurrency limit and ignores invalid stored values', async () => {
+    for (const stored of [undefined, 0, maxTransferConcurrency + 1, '8']) {
+      await using profile = await mkdtempDisposable(join(tmpdir(), 'terra-transfer-invalid-'));
+      mocks.userData = profile.path;
+      if (stored !== undefined) {
+        await writeFile(
+          join(profile.path, 'transfers.json'),
+          JSON.stringify({ concurrencyLimit: stored }),
+          'utf8',
+        );
+      }
+      expect(new TransferPreferences().get()).toEqual({
+        concurrencyLimit: defaultTransferConcurrency,
+      });
+    }
+  });
+
+  it('persists valid limits, notifies subscribers, and preserves state on write failure', async () => {
+    await using profile = await mkdtempDisposable(join(tmpdir(), 'terra-transfer-write-'));
+    mocks.userData = profile.path;
+    await writeFile(
+      join(profile.path, 'transfers.json'),
+      JSON.stringify({ concurrencyLimit: 4 }),
+      'utf8',
     );
+    const preferences = new TransferPreferences();
     expect(preferences.get()).toEqual({ concurrencyLimit: 4 });
 
     const listener = vi.fn();
@@ -66,26 +74,28 @@ describe('transfer preferences', () => {
     expect(() => preferences.setConcurrencyLimit(maxTransferConcurrency + 1)).toThrow(RangeError);
     expect(() => preferences.setConcurrencyLimit(2.5)).toThrow(RangeError);
 
-    failWrites = true;
+    vi.spyOn(Store.prototype, 'set').mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
     expect(() => preferences.setConcurrencyLimit(6)).toThrow(
       expect.objectContaining({ code: 'PersistenceFailed' }),
     );
     expect(preferences.get()).toEqual({ concurrencyLimit: maxTransferConcurrency });
-    expect(onWarn).toHaveBeenCalledTimes(1);
+    expect(mocks.warn).toHaveBeenCalledTimes(1);
 
     unsubscribe();
-    failWrites = false;
     preferences.setConcurrencyLimit(12);
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it('restores a saved limit across desktop store restarts', async () => {
     await using profile = await mkdtempDisposable(join(tmpdir(), 'terra-transfer-settings-'));
-    const initial = createDesktopTransferPreferences(profile.path);
+    mocks.userData = profile.path;
+    const initial = new TransferPreferences();
     expect(initial.get()).toEqual({ concurrencyLimit: defaultTransferConcurrency });
     expect(initial.setConcurrencyLimit(16)).toEqual({ concurrencyLimit: 16 });
 
-    const restarted = createDesktopTransferPreferences(profile.path);
+    const restarted = new TransferPreferences();
     expect(restarted.get()).toEqual({ concurrencyLimit: 16 });
   });
 });

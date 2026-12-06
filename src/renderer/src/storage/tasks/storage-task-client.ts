@@ -12,14 +12,13 @@ import type {
   StorageTaskItem,
   StorageTaskSnapshot,
   TaskProgress,
-  TasksApi,
   TransferFromLocalDialogRequest,
   TransferFromLocalPathsRequest,
   TransferToLocalDirectoryRequest,
 } from '@shared/tasks';
 import type { DirectoryCache } from '../directory/state/directory-cache';
 import type { DirectoryEffectsStore } from '../directory/state/directory-effects';
-import { resultOf, StorageBrowserError } from '../storage-client';
+import { resultOf } from '../storage-client';
 
 function ignoreCommandFailure(): void {
   // Task failures and state changes flow back through snapshot events.
@@ -40,23 +39,19 @@ export class StorageTaskClient implements TaskQueueViewClient<
   private readonly directoryCache: DirectoryCache;
   private readonly directoryEffects: DirectoryEffectsStore;
   private readonly onAuthRequired: () => void;
-  private readonly tasksApi?: TasksApi | undefined;
 
   constructor(options: {
     directoryCache: DirectoryCache;
     directoryEffects: DirectoryEffectsStore;
     onAuthRequired: () => void;
-    api?: TasksApi | undefined;
   }) {
     this.directoryCache = options.directoryCache;
     this.directoryEffects = options.directoryEffects;
     this.onAuthRequired = options.onAuthRequired;
-    this.tasksApi = options.api;
   }
 
   connect(): () => void {
-    const api = this.api;
-    if (!api) return () => {};
+    const api = window.desktop.tasks;
     let settled = false;
     let liveSnapshotSeen = false;
     const unsubscribe = api.onEvent((event) => {
@@ -76,87 +71,65 @@ export class StorageTaskClient implements TaskQueueViewClient<
   }
 
   enqueueCreateDirectory(request: CreateDirectoryTaskRequest): Promise<boolean> {
-    const api = this.api;
-    return api ? resultOf(api.enqueueCreateDirectory(request)) : Promise.resolve(false);
+    return resultOf(window.desktop.tasks.enqueueCreateDirectory(request));
   }
 
   enqueueRename(request: RenameTaskRequest): Promise<boolean> {
-    const api = this.api;
-    return api ? resultOf(api.enqueueRename(request)) : Promise.resolve(false);
+    return resultOf(window.desktop.tasks.enqueueRename(request));
   }
 
   enqueueDelete(request: DeleteEntriesRequest): Promise<boolean> {
-    const api = this.api;
-    return api ? resultOf(api.enqueueDelete(request)) : Promise.resolve(false);
+    return resultOf(window.desktop.tasks.enqueueDelete(request));
   }
 
   getPathForFile(file: File): string {
-    return this.api?.getPathForFile(file) ?? '';
+    return window.desktop.tasks.getPathForFile(file);
   }
 
   transferFromLocalDialog(request: TransferFromLocalDialogRequest): Promise<PasteEntriesResponse> {
-    const api = this.api;
-    if (!api) return Promise.reject(new StorageBrowserError('Unsupported'));
-    return resultOf(api.transferFromLocalDialog(request));
+    return resultOf(window.desktop.tasks.transferFromLocalDialog(request));
   }
 
   transferFromLocalPaths(request: TransferFromLocalPathsRequest): Promise<PasteEntriesResponse> {
-    const api = this.api;
-    if (!api) return Promise.reject(new StorageBrowserError('Unsupported'));
-    return resultOf(api.transferFromLocalPaths(request));
+    return resultOf(window.desktop.tasks.transferFromLocalPaths(request));
   }
 
   transferToLocalDirectory(
     request: TransferToLocalDirectoryRequest,
   ): Promise<PasteEntriesResponse> {
-    const api = this.api;
-    if (!api) return Promise.reject(new StorageBrowserError('Unsupported'));
-    return resultOf(api.transferToLocalDirectory(request));
+    return resultOf(window.desktop.tasks.transferToLocalDirectory(request));
   }
 
   pasteEntries(request: PasteEntriesRequest): Promise<PasteEntriesResponse> {
-    const api = this.api;
-    if (!api) return Promise.reject(new StorageBrowserError('Unsupported'));
-    return resultOf(api.pasteEntries(request));
+    return resultOf(window.desktop.tasks.pasteEntries(request));
   }
 
   confirmTransfer(confirmationId: string): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.confirmTransfer(confirmationId)) : Promise.resolve();
+    return resultOf(window.desktop.tasks.confirmTransfer(confirmationId));
   }
 
   cancelTransferConfirmation(confirmationId: string): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.cancelTransferConfirmation(confirmationId)) : Promise.resolve();
+    return resultOf(window.desktop.tasks.cancelTransferConfirmation(confirmationId));
   }
 
   pause(taskId: number): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.pause(taskId)).catch(ignoreCommandFailure) : Promise.resolve();
+    return resultOf(window.desktop.tasks.pause(taskId)).catch(ignoreCommandFailure);
   }
 
   resume(taskId: number): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.resume(taskId)).catch(ignoreCommandFailure) : Promise.resolve();
+    return resultOf(window.desktop.tasks.resume(taskId)).catch(ignoreCommandFailure);
   }
 
   cancel(taskId: number): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.cancel(taskId)).catch(ignoreCommandFailure) : Promise.resolve();
+    return resultOf(window.desktop.tasks.cancel(taskId)).catch(ignoreCommandFailure);
   }
 
   retry(taskId: number): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.retry(taskId)).catch(ignoreCommandFailure) : Promise.resolve();
+    return resultOf(window.desktop.tasks.retry(taskId)).catch(ignoreCommandFailure);
   }
 
   clearFinished(): Promise<void> {
-    const api = this.api;
-    return api ? resultOf(api.clearFinished()).catch(ignoreCommandFailure) : Promise.resolve();
-  }
-
-  private get api(): TasksApi | undefined {
-    return this.tasksApi ?? window.desktop?.tasks;
+    return resultOf(window.desktop.tasks.clearFinished()).catch(ignoreCommandFailure);
   }
 
   private handleEvent(event: StorageTaskEvent): void {

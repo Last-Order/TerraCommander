@@ -5,7 +5,7 @@ import type { AccountSummary } from '@shared/accounts';
 import type { GoogleAccountRepository } from './account-repository';
 import type { GoogleDriveCredentials } from './credentials';
 import { requireDriveScope, type GoogleAccountRecord, type SavedCredentials } from './models';
-import type { GoogleAccountGateway, GoogleTokenSet } from './ports';
+import type { GoogleSdkGateway, GoogleTokenSet } from './oauth/google-sdk-gateway';
 
 interface TokenSession {
   controller: AbortController;
@@ -18,8 +18,7 @@ interface TokenSession {
 interface TokenProviderOptions {
   repository: GoogleAccountRepository;
   credentials: GoogleDriveCredentials;
-  gateway: GoogleAccountGateway;
-  now: () => number;
+  gateway: GoogleSdkGateway;
 }
 
 /** Account lifetimes own refreshes; individual callers only own their wait for a result. */
@@ -38,7 +37,7 @@ export class GoogleTokenProvider {
     };
   }
 
-  async getAccessToken(id: string, ctx: OperationContext = {}): Promise<string> {
+  async getAccessToken(id: string, ctx: OperationContext): Promise<string> {
     this.assertAccountUsable(id);
     assertNotCancelled(ctx.signal);
     const record = this.options.repository.get(id);
@@ -49,7 +48,7 @@ export class GoogleTokenProvider {
     if (session.authorization === 'reauthorization-required') {
       throw new AccountError('AuthRequired');
     }
-    if (session.cached && session.cached.expiresAt > this.options.now() + 60_000) {
+    if (session.cached && session.cached.expiresAt > Date.now() + 60_000) {
       return session.cached.value;
     }
 
@@ -135,7 +134,7 @@ export class GoogleTokenProvider {
       session.credentials = 'available';
       if (
         opened.credentials.refreshExpiresAt !== undefined &&
-        opened.credentials.refreshExpiresAt <= this.options.now()
+        opened.credentials.refreshExpiresAt <= Date.now()
       ) {
         throw new AccountError('AuthRequired');
       }
@@ -148,7 +147,7 @@ export class GoogleTokenProvider {
         ctx.signal,
       );
       assertNotCancelled(ctx.signal);
-      if (!tokens.accessToken || tokens.expiresAt <= this.options.now()) {
+      if (!tokens.accessToken || tokens.expiresAt <= Date.now()) {
         throw new AccountError('InvalidResponse');
       }
       const scopes = tokens.grantedScopes ?? record.grantedScopes;
@@ -186,7 +185,7 @@ export class GoogleTokenProvider {
     const updated: GoogleAccountRecord = {
       ...record,
       encryptedCredentials: encrypted,
-      updatedAt: new Date(this.options.now()).toISOString(),
+      updatedAt: new Date().toISOString(),
       revision: record.revision + 1,
     };
     await this.options.repository.save(updated, record.revision, ctx);
@@ -195,7 +194,7 @@ export class GoogleTokenProvider {
 }
 
 /** A new refresh token has its own lifetime; do not carry an older token's expiry onto it. */
-export function mergeRefreshCredentials(
+function mergeRefreshCredentials(
   previous: SavedCredentials,
   tokens: GoogleTokenSet,
 ): SavedCredentials {

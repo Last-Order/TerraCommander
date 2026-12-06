@@ -1,14 +1,17 @@
 import { mkdir, mkdtempDisposable, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+vi.mock('@main/storage/providers/local/local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
+
 import { accountFixture } from '@main/accounts/providers/google-drive/testing/fixtures';
 import { StorageAccess } from '@main/storage';
-import { createGoogleDriveStorageProvider } from './providers/google-drive-storage-provider';
-import {
-  createLocalStorageProvider,
-  internalLocalConnectionId,
-} from './providers/local-storage-provider';
+import { createDefaultStorageProviders } from './providers/default-providers';
+import { internalLocalConnectionId } from './providers/local-storage-provider';
 import { StorageConnectionManager } from './storage-connections';
 import { StorageEntryOperations } from './storage-entry-operations';
 import { StoragePreferences } from './storage-preferences';
@@ -29,7 +32,8 @@ function createOperations(
   localVolumes: () => Promise<string[]>,
   getAccounts: () => Promise<ReturnType<typeof accountFixture>['runtime']>,
 ) {
-  const providers = [createLocalStorageProvider(localVolumes), createGoogleDriveStorageProvider()];
+  mockListVolumes.mockImplementation(localVolumes);
+  const providers = createDefaultStorageProviders();
   const preferences = new StoragePreferences(memorySnapshotStore(), {
     validateSpace: createStoredSpaceValidator(providers),
   });

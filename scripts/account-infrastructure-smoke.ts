@@ -1,15 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { safeStorage } from 'electron';
 import type { AccountRecord } from '@main/accounts/core/models';
-import { ElectronAccountStore } from '@main/accounts/infrastructure/electron-account-store';
-import { SafeStorageAccountCipher } from '@main/accounts/infrastructure/safe-storage-cipher';
 import { AccountRepository } from '@main/accounts/persistence/account-repository';
 import { CredentialStore } from '@main/accounts/persistence/credential-store';
 
 /** Loaded only by the explicit infrastructure command, never by the idle harness. */
 export async function checkAccountInfrastructure(profile: string): Promise<void> {
-  const cipher = new SafeStorageAccountCipher(safeStorage);
   const reference = randomUUID();
   const binding = {
     id: randomUUID(),
@@ -19,7 +15,7 @@ export async function checkAccountInfrastructure(profile: string): Promise<void>
     configuration: {},
   };
   const timestamp = new Date().toISOString();
-  const credentials = new CredentialStore(cipher);
+  const credentials = new CredentialStore();
   const ciphertext = await credentials.encrypt(binding, { proof: 'synthetic-value' }, {});
   const opened = await credentials.decrypt(binding, ciphertext, {});
   if (
@@ -33,7 +29,7 @@ export async function checkAccountInfrastructure(profile: string): Promise<void>
 
   // A separate file uses only synthetic data. The actual smoke accounts remain untouched.
   const directory = join(profile, 'infrastructure-check');
-  const repository = new AccountRepository(new ElectronAccountStore(directory));
+  const repository = new AccountRepository(directory);
   const record: AccountRecord = {
     ...binding,
     providerData: { version: 1, payload: {} },
@@ -43,7 +39,7 @@ export async function checkAccountInfrastructure(profile: string): Promise<void>
     revision: 1,
   };
   await repository.save(record, undefined, {});
-  const restored = new AccountRepository(new ElectronAccountStore(directory));
+  const restored = new AccountRepository(directory);
   if (restored.get(record.id).encryptedCredentials !== ciphertext) {
     throw new Error('Encrypted account persistence round trip failed.');
   }

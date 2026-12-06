@@ -37,7 +37,7 @@ export class KeyAccountProvider implements AccountProvider {
       { key: request.data.secret },
       ctx,
     );
-    const timestamp = new Date(this.services.now()).toISOString();
+    const timestamp = new Date().toISOString();
     await this.services.repository.save(
       {
         ...binding,
@@ -70,7 +70,7 @@ export class KeyAccountProvider implements AccountProvider {
     this.record(id);
     this.verificationCalls++;
     const check = {
-      checkedAt: new Date(this.services.now()).toISOString(),
+      checkedAt: new Date().toISOString(),
       outcome: 'ok' as const,
     };
     this.states.set(id, {

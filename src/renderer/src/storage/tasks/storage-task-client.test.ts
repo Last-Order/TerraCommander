@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Entry, EntryRef } from '@shared/storage';
 import type { StorageTaskEvent, StorageTaskSnapshot, TasksApi } from '@shared/tasks';
 import { DirectoryCache } from '../directory/state/directory-cache';
@@ -85,6 +85,10 @@ function createSnapshot(): StorageTaskSnapshot {
 }
 
 describe('StorageTaskClient', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('hydrates directory effects from snapshots and patches progress without touching effects', async () => {
     let emit: ((event: StorageTaskEvent) => void) | undefined;
     const initial = createSnapshot();
@@ -97,6 +101,7 @@ describe('StorageTaskClient', () => {
         };
       }),
     } as unknown as TasksApi;
+    vi.stubGlobal('window', { desktop: { tasks: api } });
 
     const directoryCache = new DirectoryCache();
     const directoryEffects = new DirectoryEffectsStore();
@@ -105,7 +110,6 @@ describe('StorageTaskClient', () => {
       directoryCache,
       directoryEffects,
       onAuthRequired: vi.fn(),
-      api,
     });
 
     const disconnect = client.connect();
@@ -153,6 +157,7 @@ describe('StorageTaskClient', () => {
         };
       }),
     } as unknown as TasksApi;
+    vi.stubGlobal('window', { desktop: { tasks: api } });
 
     const directoryCache = new DirectoryCache();
     const secondFile: Entry = {
@@ -167,7 +172,6 @@ describe('StorageTaskClient', () => {
       directoryCache,
       directoryEffects: new DirectoryEffectsStore(),
       onAuthRequired: vi.fn(),
-      api,
     });
 
     const disconnect = client.connect();

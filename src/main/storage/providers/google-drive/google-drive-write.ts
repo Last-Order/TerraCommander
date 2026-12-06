@@ -27,7 +27,6 @@ interface DriveUpload {
 export function createGoogleDriveWriteSession(
   upload: DriveUpload,
   authorization: GoogleDriveAuthorization,
-  request: typeof fetch,
 ): AdapterWriteSession {
   const { size } = upload;
   const endpoint = new URL(uploadEndpoint);
@@ -60,7 +59,7 @@ export function createGoogleDriveWriteSession(
         redirect: 'manual' as const,
         signal: operation.signal ? AbortSignal.any([operation.signal, timeout]) : timeout,
       };
-      const response = await request(url, options);
+      const response = await fetch(url, options);
       const payload: unknown = await response.json().catch(() => undefined);
       if (response.status >= 500 || timeout.aborted) throw new StorageError('NetworkError');
       return { response, payload };

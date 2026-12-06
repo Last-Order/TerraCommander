@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AccountError } from '@main/accounts/core/errors';
 import { jsonFingerprint } from '@main/common/canonical-json';
+import { matchesGoogleDriveAuthorization } from '@main/storage/providers/google-drive/authorization';
 import { deferred } from '@main/testing/deferred';
-import { matchesGoogleDriveAuthorization } from './credential-resolver';
-import type { GoogleAuthorizationGrant } from './ports';
+import type { GoogleAuthorizationGrant } from './oauth/google-sdk-gateway';
 import { accountFixture, authorizationGrant } from './testing/fixtures';
 
 describe('Google Drive account lifecycle', () => {
@@ -170,17 +170,19 @@ describe('Google Drive account lifecycle', () => {
   });
 
   it('times out and releases a listener while waiting for the browser callback', async () => {
-    const fixture = accountFixture({ authorizationTimeoutMs: 10 });
+    vi.useFakeTimers();
+    const fixture = accountFixture();
     const pending = deferred<string>();
-    fixture.environment.listen = vi.fn(async () => ({
+    fixture.environment.listen.mockImplementation(async () => ({
       redirectUri: 'http://127.0.0.1:12345/oauth2/callback',
       code: pending.promise,
       close: fixture.close,
     }));
     const services = fixture.createServices();
-    await expect(
-      services.accounts.add('google-drive', { method: 'browser' }),
-    ).rejects.toMatchObject({ code: 'Timeout' });
+    const adding = services.accounts.add('google-drive', { method: 'browser' });
+    const rejected = expect(adding).rejects.toMatchObject({ code: 'Timeout' });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await rejected;
     expect(fixture.close).toHaveBeenCalled();
     expect(fixture.store.writes).toBe(0);
     await services.accounts.dispose();
@@ -189,14 +191,12 @@ describe('Google Drive account lifecycle', () => {
 
   it('cleans up the callback on browser failure and on application shutdown', async () => {
     const fixture = accountFixture();
-    vi.mocked(fixture.environment.openBrowser).mockRejectedValueOnce(
-      new Error('private browser detail'),
-    );
+    fixture.environment.openBrowser.mockRejectedValueOnce(new Error('private browser detail'));
     await expect(fixture.accounts.add('google-drive', { method: 'browser' })).rejects.toMatchObject(
       { code: 'BrowserUnavailable' },
     );
     expect(fixture.close).toHaveBeenCalledTimes(1);
-    fixture.environment.listen = vi.fn(async () => ({
+    fixture.environment.listen.mockImplementation(async () => ({
       redirectUri: 'http://127.0.0.1:12345/oauth2/callback',
       code: deferred<string>().promise,
       close: fixture.close,
@@ -204,7 +204,7 @@ describe('Google Drive account lifecycle', () => {
     const services = fixture.createServices();
     const login = services.accounts.add('google-drive', { method: 'browser' });
     const rejected = expect(login).rejects.toMatchObject({ code: 'Cancelled' });
-    await vi.waitFor(() => expect(fixture.environment.listen).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fixture.environment.listen).toHaveBeenCalledTimes(2));
     await services.accounts.dispose();
     await rejected;
     expect(fixture.close).toHaveBeenCalledTimes(2);

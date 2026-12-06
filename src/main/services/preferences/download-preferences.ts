@@ -1,6 +1,8 @@
 import { constants } from 'node:fs';
 import { access, lstat, realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
+import { app } from 'electron';
+import Store from 'electron-store';
 import { StorageError } from '@main/storage/core/errors';
 import type { DownloadErrorCode, DownloadSettings } from '@shared/downloads';
 
@@ -10,7 +12,7 @@ export class DownloadPreferenceError extends Error {
   }
 }
 
-export async function validateDownloadDirectory(input: string): Promise<string> {
+async function validateDownloadDirectory(input: string): Promise<string> {
   if (!input || input.includes('\0') || !isAbsolute(input)) {
     throw new DownloadPreferenceError('InvalidDownloadDirectory');
   }
@@ -35,16 +37,21 @@ export async function validateDownloadDirectory(input: string): Promise<string> 
 }
 
 export class DownloadPreferences {
+  private readonly store: Store<{ directory: string }>;
+  private readonly systemDirectory: string;
   private revision = 0;
 
-  constructor(
-    private readonly systemDirectory: string,
-    private readonly store: { read(): unknown; write(directory: string): void },
-    private readonly validate: (input: string) => Promise<string> = validateDownloadDirectory,
-  ) {}
+  constructor() {
+    this.store = new Store<{ directory: string }>({
+      cwd: app.getPath('userData'),
+      name: 'downloads',
+      clearInvalidConfig: false,
+    });
+    this.systemDirectory = app.getPath('downloads');
+  }
 
   get(): DownloadSettings {
-    const saved = this.store.read();
+    const saved = this.store.get('directory') as unknown;
     if (saved !== undefined && saved !== null && typeof saved !== 'string') {
       throw new DownloadPreferenceError('PersistenceFailed');
     }
@@ -55,10 +62,10 @@ export class DownloadPreferences {
 
   async set(directory: string): Promise<DownloadSettings> {
     const revision = ++this.revision;
-    const value = await this.validate(directory);
+    const value = await validateDownloadDirectory(directory);
     if (revision !== this.revision) return this.get();
     try {
-      this.store.write(value);
+      this.store.set('directory', value);
     } catch {
       throw new DownloadPreferenceError('PersistenceFailed');
     }

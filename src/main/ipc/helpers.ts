@@ -7,7 +7,6 @@ import { DownloadPreferenceError } from '../services/preferences/download-prefer
 import { normalizeStorageError } from '../storage/core/errors';
 
 export interface TrustedIpc {
-  assertTrusted(event: IpcMainInvokeEvent): BrowserWindow;
   handle<A extends unknown[], T>(
     channel: string,
     schema: z.ZodType<A>,
@@ -85,5 +84,5 @@ export function createTrustedIpc(
     listeners.add(onReset);
   }
 
-  return { assertTrusted, handle, observeRendererSession };
+  return { handle, observeRendererSession };
 }

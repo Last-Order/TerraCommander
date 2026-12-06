@@ -9,16 +9,18 @@ import {
   type AccountRecord,
   type AccountSnapshot,
 } from '../core/models';
-import type { AccountRepositoryPort, AccountSnapshotStore } from '../core/ports';
+import { ElectronAccountStore } from '../infrastructure/electron-account-store';
 
 /** The sole writer of the account snapshot. Readers never receive mutable stored objects. */
-export class AccountRepository implements AccountRepositoryPort {
+export class AccountRepository {
+  private readonly store: ElectronAccountStore;
   private snapshot: AccountSnapshot;
   private pendingWrite: Promise<void> = Promise.resolve();
 
-  constructor(private readonly store: AccountSnapshotStore) {
+  constructor(directory: string) {
     try {
-      const input = store.read();
+      this.store = new ElectronAccountStore(directory);
+      const input = this.store.read();
       this.snapshot =
         input === undefined
           ? { version: 1, accounts: [] }

@@ -1,3 +1,6 @@
+import { app } from 'electron';
+import log from 'electron-log/main';
+import Store from 'electron-store';
 import { z } from 'zod';
 import { AccountError } from '@main/accounts/core/errors';
 import {
@@ -13,25 +16,23 @@ export const transferConcurrencySchema = z
   .min(minTransferConcurrency)
   .max(maxTransferConcurrency);
 
-export interface TransferPreferencesStore {
-  read(): unknown;
-  write(concurrencyLimit: number): void;
-}
-
 /** Persists transfer task settings and notifies active listeners on change. */
 export class TransferPreferences {
+  private readonly store: Store<{ concurrencyLimit: unknown }>;
   private concurrencyLimit: number = defaultTransferConcurrency;
   private readonly listeners = new Set<(settings: TransferSettings) => void>();
 
-  constructor(
-    private readonly store: TransferPreferencesStore,
-    private readonly onWarn: (message: string) => void = () => {},
-  ) {
+  constructor() {
+    this.store = new Store<{ concurrencyLimit: unknown }>({
+      cwd: app.getPath('userData'),
+      name: 'transfers',
+      clearInvalidConfig: true,
+    });
     try {
-      const saved = transferConcurrencySchema.safeParse(this.store.read());
+      const saved = transferConcurrencySchema.safeParse(this.store.get('concurrencyLimit'));
       if (saved.success) this.concurrencyLimit = saved.data;
     } catch {
-      this.onWarn('Could not read the transfer concurrency preference');
+      log.warn('Could not read the transfer concurrency preference');
     }
   }
 
@@ -47,9 +48,9 @@ export class TransferPreferences {
       );
     }
     try {
-      this.store.write(parsed.data);
+      this.store.set('concurrencyLimit', parsed.data);
     } catch (error) {
-      this.onWarn('Could not save the transfer concurrency preference');
+      log.warn('Could not save the transfer concurrency preference');
       throw new AccountError('PersistenceFailed', error);
     }
     this.concurrencyLimit = parsed.data;

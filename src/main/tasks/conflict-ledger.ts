@@ -45,9 +45,8 @@ export class TaskConflictLedger {
   private readonly exclusiveOwners = new Map<string, Set<string>>();
   private readonly sharedOwners = new Map<string, Set<string>>();
 
-  hasConflicts(locks: ResourceLocks, options: number | ConflictCheckOptions = {}): boolean {
-    const { ownGroup, ignoreReservation } =
-      typeof options === 'number' ? { ownGroup: options, ignoreReservation: undefined } : options;
+  hasConflicts(locks: ResourceLocks, options: ConflictCheckOptions = {}): boolean {
+    const { ownGroup, ignoreReservation } = options;
     const normalized = normalizeResourceLocks(locks);
 
     const isExternal = (owner: string): boolean => {

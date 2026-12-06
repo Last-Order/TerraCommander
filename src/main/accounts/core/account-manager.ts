@@ -1,10 +1,6 @@
 import type { OperationContext } from '@main/common/operation-context';
-import type {
-  AccountCheck,
-  AccountProviderDescriptor,
-  AccountSetupRequest,
-  AccountSummary,
-} from '@shared/accounts';
+import type { AccountCheck, AccountSetupRequest, AccountSummary } from '@shared/accounts';
+import type { AccountRepository } from '../persistence/account-repository';
 import type { AccountProviderRegistry } from './account-provider-registry';
 import { AccountError, accountError, assertNotCancelled } from './errors';
 import {
@@ -14,7 +10,7 @@ import {
   type AccountRecord,
 } from './models';
 import { accountOperationScope } from './operations';
-import type { AccountProvider, AccountRepositoryPort } from './ports';
+import type { AccountProvider } from './ports';
 
 /** Platform-neutral entry point. Reading metadata never instantiates a provider. */
 export class AccountManager {
@@ -25,18 +21,13 @@ export class AccountManager {
   private disposal: Promise<void> | undefined;
 
   constructor(
-    private readonly repository: AccountRepositoryPort,
+    private readonly repository: AccountRepository,
     private readonly providers: AccountProviderRegistry,
   ) {}
 
   async list(provider?: string): Promise<AccountSummary[]> {
     this.assertOpen();
     return this.repository.list(provider).map((record) => this.summary(record));
-  }
-
-  listProviders(): AccountProviderDescriptor[] {
-    this.assertOpen();
-    return this.providers.list();
   }
 
   getConnectionDefinition(id: string) {

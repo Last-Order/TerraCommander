@@ -12,27 +12,51 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+const mockMkdirOverride = vi.hoisted(() => ({
+  fn: undefined as (() => Promise<void>) | undefined,
+}));
+
+vi.mock('./local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    mkdir: (...args: Parameters<typeof actual.mkdir>) =>
+      mockMkdirOverride.fn ? mockMkdirOverride.fn() : actual.mkdir(...args),
+  };
+});
+
 import {
   AdapterRegistry,
   StorageAccess,
   type ReopenableByteSource,
   type StreamingByteSource,
 } from '../..';
+import { inspectLocalTransfer, localAdapterFactory, localSpace } from './local-adapter';
 import {
-  inspectLocalTransfer,
-  localAdapterFactory,
-  localFailure,
-  localSpace,
-} from './local-adapter';
-import { createLocalPlatform } from './local-platform';
+  isSameOrSubpath,
+  isValidLocalEntryName,
+  isValidLocalLocatorSegment,
+} from './local-platform';
+
+afterEach(() => {
+  mockMkdirOverride.fn = undefined;
+  vi.restoreAllMocks();
+});
 
 async function setup(path: string) {
+  mockListVolumes.mockResolvedValue([path]);
   const registry = new AdapterRegistry({
     credentials: { async resolve() {} },
     logger: { event() {} },
   });
-  registry.register(localAdapterFactory(async () => [path]));
+  registry.register(localAdapterFactory());
   await registry.connect({ id: 'local', provider: 'local', configuration: {} });
   return {
     registry,
@@ -235,38 +259,45 @@ it('reports scope-accurate capabilities', async () => {
 });
 
 it('validates entry names and locator segments per platform', () => {
-  const win = createLocalPlatform('win32');
-  const posixPlatform = createLocalPlatform('darwin');
+  const platformSpy = vi.spyOn(process, 'platform', 'get');
 
   for (const name of ['', ' ', '.', '..', 'a/b', 'bad\0name']) {
-    expect(win.isValidEntryName(name)).toBe(false);
-    expect(posixPlatform.isValidEntryName(name)).toBe(false);
+    platformSpy.mockReturnValue('win32');
+    expect(isValidLocalEntryName(name)).toBe(false);
+    platformSpy.mockReturnValue('darwin');
+    expect(isValidLocalEntryName(name)).toBe(false);
   }
 
   for (const name of ['CON.txt', 'bad:name', 'bad\\name', 'bad.', 'bad ', 'a\x01b']) {
-    expect(win.isValidEntryName(name)).toBe(false);
-    expect(posixPlatform.isValidEntryName(name)).toBe(true);
+    platformSpy.mockReturnValue('win32');
+    expect(isValidLocalEntryName(name)).toBe(false);
+    platformSpy.mockReturnValue('darwin');
+    expect(isValidLocalEntryName(name)).toBe(true);
   }
 
-  expect(win.isValidLocatorSegment('a\\b')).toBe(false);
-  expect(win.isValidLocatorSegment('bad:name')).toBe(false);
-  expect(posixPlatform.isValidLocatorSegment('a\\b')).toBe(true);
-  expect(posixPlatform.isValidLocatorSegment('bad:name')).toBe(true);
+  platformSpy.mockReturnValue('win32');
+  expect(isValidLocalLocatorSegment('a\\b')).toBe(false);
+  expect(isValidLocalLocatorSegment('bad:name')).toBe(false);
+  platformSpy.mockReturnValue('darwin');
+  expect(isValidLocalLocatorSegment('a\\b')).toBe(true);
+  expect(isValidLocalLocatorSegment('bad:name')).toBe(true);
 });
 
 it('reports space case sensitivity semantics from the local platform', async () => {
   await using temporary = await mkdtempDisposable(join(tmpdir(), 'terra-local-semantics-'));
+  mockListVolumes.mockResolvedValue([temporary.path]);
+  const platformSpy = vi.spyOn(process, 'platform', 'get');
   for (const [platformName, expectedCaseSensitive] of [
     ['win32', false],
     ['darwin', false],
     ['linux', true],
   ] as const) {
-    const platform = createLocalPlatform(platformName);
+    platformSpy.mockReturnValue(platformName);
     const registry = new AdapterRegistry({
       credentials: { async resolve() {} },
       logger: { event() {} },
     });
-    registry.register(localAdapterFactory(async () => [temporary.path], platform));
+    registry.register(localAdapterFactory());
     await registry.connect({ id: 'local', provider: 'local', configuration: {} });
     try {
       const storage = new StorageAccess(registry);
@@ -282,7 +313,9 @@ it('reports space case sensitivity semantics from the local platform', async () 
   }
 });
 
-it('maps cross-platform filesystem errors to normalized storage errors', () => {
+it('maps cross-platform filesystem errors to normalized storage errors', async () => {
+  await using temporary = await mkdtempDisposable(join(tmpdir(), 'terra-local-errors-'));
+  const { registry, storage, root } = await setup(temporary.path);
   const cases = [
     ['EROFS', 'PermissionDenied'],
     ['ENOSPC', 'InsufficientSpace'],
@@ -291,14 +324,19 @@ it('maps cross-platform filesystem errors to normalized storage errors', () => {
     ['EXDEV', 'Unsupported'],
   ] as const;
 
-  for (const [errno, expected] of cases) {
-    let thrown: unknown;
-    try {
-      localFailure(Object.assign(new Error(errno), { code: errno }));
-    } catch (error) {
-      thrown = error;
+  try {
+    for (const [errno, expected] of cases) {
+      mockMkdirOverride.fn = async () => {
+        throw Object.assign(new Error(errno), { code: errno });
+      };
+      await expect(storage.createDirectory({ parent: root, name: 'dir' })).rejects.toMatchObject({
+        code: expected,
+        providerCode: errno,
+      });
     }
-    expect(thrown).toMatchObject({ code: expected, providerCode: errno });
+  } finally {
+    mockMkdirOverride.fn = undefined;
+    await registry.dispose();
   }
 });
 
@@ -351,24 +389,26 @@ it('moves local files and folders across directories and rejects conflicts and s
 });
 
 it('evaluates subpath and self-containment rules per local platform', async () => {
-  const win = createLocalPlatform('win32');
-  const mac = createLocalPlatform('darwin');
-  const linux = createLocalPlatform('linux');
+  const platformSpy = vi.spyOn(process, 'platform', 'get');
 
-  expect(win.isSubpath('D:\\Work\\docs', 'D:\\Work\\docs\\sub')).toBe(true);
-  expect(win.isSubpath('D:\\Work\\docs', 'd:\\work\\DOCS\\sub')).toBe(true);
-  expect(win.isSubpath('D:\\Work\\docs', 'D:\\Work\\docs')).toBe(false);
-  expect(win.isSameOrSubpath('D:\\Work\\docs', 'd:\\work\\DOCS')).toBe(true);
-  expect(win.isSubpath('D:\\Work\\docs', 'D:\\Work\\docs-2')).toBe(false);
-  expect(win.isSubpath('C:\\Work\\docs', 'D:\\Work\\docs\\sub')).toBe(false);
+  platformSpy.mockReturnValue('win32');
+  expect(isSameOrSubpath('D:\\Work\\docs', 'D:\\Work\\docs\\sub')).toBe(true);
+  expect(isSameOrSubpath('D:\\Work\\docs', 'd:\\work\\DOCS\\sub')).toBe(true);
+  expect(isSameOrSubpath('D:\\Work\\docs', 'd:\\work\\DOCS')).toBe(true);
+  expect(isSameOrSubpath('D:\\Work\\docs', 'D:\\Work\\docs-2')).toBe(false);
+  expect(isSameOrSubpath('C:\\Work\\docs', 'D:\\Work\\docs\\sub')).toBe(false);
 
-  expect(mac.isSubpath('/Users/docs', '/users/DOCS/sub')).toBe(true);
-  expect(mac.isSameOrSubpath('/Users/docs', '/users/DOCS')).toBe(true);
-  expect(mac.isSubpath('/Users/docs', '/Users/docs-2')).toBe(false);
+  platformSpy.mockReturnValue('darwin');
+  expect(isSameOrSubpath('/Users/docs', '/users/DOCS/sub')).toBe(true);
+  expect(isSameOrSubpath('/Users/docs', '/users/DOCS')).toBe(true);
+  expect(isSameOrSubpath('/Users/docs', '/Users/docs-2')).toBe(false);
 
-  expect(linux.isSubpath('/home/docs', '/home/docs/sub')).toBe(true);
-  expect(linux.isSubpath('/home/docs', '/home/DOCS/sub')).toBe(false);
-  expect(linux.isSubpath('/home/docs', '/home/docs/..hidden')).toBe(true);
+  platformSpy.mockReturnValue('linux');
+  expect(isSameOrSubpath('/home/docs', '/home/docs/sub')).toBe(true);
+  expect(isSameOrSubpath('/home/docs', '/home/DOCS/sub')).toBe(false);
+  expect(isSameOrSubpath('/home/docs', '/home/docs/..hidden')).toBe(true);
+
+  platformSpy.mockRestore();
 
   await using temporary = await mkdtempDisposable(join(tmpdir(), 'terra-inspect-transfer-'));
   await mkdir(join(temporary.path, 'src'));
@@ -376,14 +416,13 @@ it('evaluates subpath and self-containment rules per local platform', async () =
   await mkdir(join(temporary.path, 'dst'));
   await writeFile(join(temporary.path, 'src', 'file.txt'), 'data');
   const root = localSpace('local', temporary.path).root;
-  const volumes = async () => [temporary.path];
+  mockListVolumes.mockResolvedValue([temporary.path]);
 
   expect(
     await inspectLocalTransfer(
       { ...root, locator: 'src/nested' },
       [{ ref: { ...root, locator: 'src' }, kind: 'directory' }],
       'copy',
-      volumes,
     ),
   ).toEqual({ selfContained: true, moveStrategy: 'native' });
 
@@ -392,7 +431,6 @@ it('evaluates subpath and self-containment rules per local platform', async () =
       { ...root, locator: 'src' },
       [{ ref: { ...root, locator: 'src' }, kind: 'directory' }],
       'move',
-      volumes,
     ),
   ).toEqual({ selfContained: true, moveStrategy: 'native' });
 
@@ -401,7 +439,6 @@ it('evaluates subpath and self-containment rules per local platform', async () =
       { ...root, locator: 'dst' },
       [{ ref: { ...root, locator: 'src/file.txt' }, kind: 'file' }],
       'move',
-      volumes,
     ),
   ).toEqual({ selfContained: false, moveStrategy: 'native' });
 
@@ -410,7 +447,6 @@ it('evaluates subpath and self-containment rules per local platform', async () =
       { ...root, locator: 'src/file.txt' },
       [{ ref: { ...root, locator: 'src' }, kind: 'directory' }],
       'copy',
-      volumes,
     ),
   ).rejects.toMatchObject({ code: 'InvalidArgument' });
 });

@@ -1,3 +1,6 @@
+import { app } from 'electron';
+import log from 'electron-log/main';
+import Store from 'electron-store';
 import { z } from 'zod';
 import { AccountError } from '@main/accounts/core/errors';
 import {
@@ -10,7 +13,7 @@ import {
 
 export const languagePreferenceSchema = z.enum(languagePreferences);
 
-export function resolveAppLanguage(
+function resolveAppLanguage(
   preference: LanguagePreference,
   systemLanguages: readonly string[],
 ): AppLanguage {
@@ -27,25 +30,22 @@ export function resolveAppLanguage(
   return fallbackLanguage;
 }
 
-export interface LanguageSnapshotStore {
-  read(): unknown;
-  write(preference: LanguagePreference): void;
-}
-
 export class LanguagePreferences {
+  private readonly store: Store<{ language: unknown }>;
   private settings: LanguageSettings;
 
-  constructor(
-    private readonly store: LanguageSnapshotStore,
-    private readonly systemLanguages: () => readonly string[],
-    private readonly onWarn: (message: string) => void = () => {},
-  ) {
+  constructor() {
+    this.store = new Store<{ language: unknown }>({
+      cwd: app.getPath('userData'),
+      name: 'interface',
+      clearInvalidConfig: true,
+    });
     let preference: LanguagePreference = 'system';
     try {
-      const saved = languagePreferenceSchema.safeParse(this.store.read());
+      const saved = languagePreferenceSchema.safeParse(this.store.get('language'));
       if (saved.success) preference = saved.data;
     } catch {
-      this.onWarn('Could not read the interface language preference');
+      log.warn('Could not read the interface language preference');
     }
     this.settings = this.resolve(preference);
   }
@@ -55,9 +55,9 @@ export class LanguagePreferences {
   set = (next: LanguagePreference): LanguageSettings => {
     const updated = this.resolve(next);
     try {
-      this.store.write(next);
+      this.store.set('language', next);
     } catch (error) {
-      this.onWarn('Could not save the interface language preference');
+      log.warn('Could not save the interface language preference');
       throw new AccountError('PersistenceFailed', error);
     }
     this.settings = updated;
@@ -68,9 +68,9 @@ export class LanguagePreferences {
     let languages: readonly string[] = [];
     if (preference === 'system') {
       try {
-        languages = this.systemLanguages();
+        languages = app.getPreferredSystemLanguages();
       } catch {
-        this.onWarn('Could not determine the preferred system languages');
+        log.warn('Could not determine the preferred system languages');
       }
     }
     return { preference, language: resolveAppLanguage(preference, languages) };

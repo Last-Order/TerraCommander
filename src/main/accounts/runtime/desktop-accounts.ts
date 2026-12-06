@@ -1,28 +1,38 @@
-import { app, safeStorage } from 'electron';
+import { app } from 'electron';
 import log from 'electron-log/main';
 import { fallbackLanguage, type AppLanguage } from '@shared/language';
-import { ElectronAccountStore } from '../infrastructure/electron-account-store';
-import { SafeStorageAccountCipher } from '../infrastructure/safe-storage-cipher';
+import { AccountCredentialResolver } from '../core/account-credential-resolver';
+import { AccountManager } from '../core/account-manager';
+import { AccountProviderRegistry } from '../core/account-provider-registry';
+import { AccountRepository } from '../persistence/account-repository';
+import { CredentialStore } from '../persistence/credential-store';
 import { googleDriveDescriptor } from '../providers/google-drive/descriptor';
-import { createAccountServices } from './account-services';
 
 /** Opening the shared account store does not evaluate any provider's authentication module. */
 export function createDesktopAccountServices(
   getLanguage: () => AppLanguage = () => fallbackLanguage,
 ) {
-  return createAccountServices({
-    store: new ElectronAccountStore(app.getPath('userData')),
-    cipher: new SafeStorageAccountCipher(safeStorage),
+  const repository = new AccountRepository(app.getPath('userData'));
+  const credentials = new CredentialStore();
+  const providers = new AccountProviderRegistry({
+    repository,
+    credentials,
     logger: { event: (name, fields) => log.info(name, fields) },
-    providers: [
-      {
-        descriptor: googleDriveDescriptor,
-        create: async (services, signal) => {
-          const module = await import('../providers/google-drive/desktop-provider');
-          signal.throwIfAborted();
-          return module.createDesktopGoogleDriveProvider(services, getLanguage);
-        },
-      },
-    ],
   });
+  providers.register({
+    descriptor: googleDriveDescriptor,
+    create: async (services, signal) => {
+      const module = await import('../providers/google-drive/desktop-provider');
+      signal.throwIfAborted();
+      return module.createDesktopGoogleDriveProvider(services, getLanguage);
+    },
+  });
+  const accounts = new AccountManager(repository, providers);
+  return {
+    accounts,
+    credentials: new AccountCredentialResolver(repository, providers, (id) =>
+      accounts.assertAccountAvailable(id),
+    ),
+    dispose: () => accounts.dispose(),
+  };
 }

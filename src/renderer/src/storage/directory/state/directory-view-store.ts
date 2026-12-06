@@ -20,7 +20,7 @@ import {
   type DirectorySelectionState,
 } from './directory-selection';
 
-export interface DirectoryListingProjection {
+interface DirectoryListingProjection {
   entries: DirectoryEntries;
   ready: boolean;
   rows: readonly DirectoryRow[];
@@ -79,20 +79,15 @@ function selectionPatch(
   };
 }
 
-export function createDirectoryViewStore(
-  initial?: Partial<DirectoryListingProjection>,
-): DirectoryViewStore {
+export function createDirectoryViewStore(): DirectoryViewStore {
   const initialSelection = createEmptyDirectorySelection();
-  const initialRows = initial?.rows ?? emptyRows;
-  let lastPrunedEntries: DirectoryEntries | undefined =
-    initial?.ready && initial.entries ? initial.entries : undefined;
+  let lastPrunedEntries: DirectoryEntries | undefined;
   let viewportSequence = 0;
 
   return createStore<DirectoryViewState>((set) => ({
-    entries: initial?.entries ?? emptyEntries,
-    rows: initialRows,
-    rowIndexByLocator:
-      initialRows.length > 0 ? indexDirectoryRows(initialRows) : emptyIndexByLocator,
+    entries: emptyEntries,
+    rows: emptyRows,
+    rowIndexByLocator: emptyIndexByLocator,
     selectedLocators: initialSelection.locators,
     anchorLocator: initialSelection.anchor,
     activeLocator: initialSelection.active,

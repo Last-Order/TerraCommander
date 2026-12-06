@@ -5,13 +5,12 @@ import type { OperationContext } from '@main/common/operation-context';
 import type { GoogleAccountRepository } from './account-repository';
 import type { GoogleDriveCredentials } from './credentials';
 import type { GoogleAccountRecord, SavedCredentials } from './models';
-import type { GoogleAccountGateway, GoogleAuthorizationGrant } from './ports';
+import type { GoogleAuthorizationGrant, GoogleSdkGateway } from './oauth/google-sdk-gateway';
 
 interface GrantWriterOptions {
   repository: GoogleAccountRepository;
   credentials: GoogleDriveCredentials;
-  gateway: GoogleAccountGateway;
-  now: () => number;
+  gateway: GoogleSdkGateway;
 }
 
 interface AccountCandidate {
@@ -37,13 +36,10 @@ export class AccountGrantWriter {
       refreshToken = saved.refreshToken;
       refreshExpiresAt = saved.refreshExpiresAt;
     }
-    if (
-      !refreshToken ||
-      (refreshExpiresAt !== undefined && refreshExpiresAt <= this.options.now())
-    ) {
+    if (!refreshToken || (refreshExpiresAt !== undefined && refreshExpiresAt <= Date.now())) {
       throw new AccountError('AuthRequired');
     }
-    if (!grant.accessToken || grant.expiresAt <= this.options.now()) {
+    if (!grant.accessToken || grant.expiresAt <= Date.now()) {
       throw new AccountError('InvalidResponse');
     }
 
@@ -64,7 +60,7 @@ export class AccountGrantWriter {
       credentials,
       ctx,
     );
-    const timestamp = new Date(this.options.now()).toISOString();
+    const timestamp = new Date().toISOString();
     const record: GoogleAccountRecord = {
       id,
       subject: credentials.subject,

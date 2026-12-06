@@ -2,6 +2,12 @@ import { mkdir, mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+vi.mock('@main/storage/providers/local/local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
+
 import { StorageError } from '@main/storage';
 import { localSpace } from '@main/storage/providers/local/local-adapter';
 import { entryKey, type Entry, type EntryPage, type EntryRef } from '@shared/storage';
@@ -215,6 +221,10 @@ function createMockTaskHost() {
       statEntry,
     },
     transfers: transfers as unknown as TransferService,
+    localPathBridge: {
+      resolveDirectory: vi.fn(),
+      resolvePaths: vi.fn(),
+    } as unknown as StorageTaskDependencies['localPathBridge'],
   };
 
   return {
@@ -1320,6 +1330,7 @@ it('reuses inspectLocalTransfer when dropping OS paths into a local directory fo
   const { StoragePreferences } = await import('../storage/storage-preferences');
   const { createLocalStorageProvider } =
     await import('../storage/providers/local-storage-provider');
+  mockListVolumes.mockResolvedValue([temporary.path]);
   const preferences = new StoragePreferences({ read: () => undefined, write() {} });
   const storage = createStorageServices({
     preferences,
@@ -1327,8 +1338,7 @@ it('reuses inspectLocalTransfer when dropping OS paths into a local directory fo
       throw new Error('Accounts must not be initialized.');
     },
     logger: { event() {} },
-    providers: [createLocalStorageProvider(async () => [temporary.path])],
-    localVolumes: async () => [temporary.path],
+    providers: [createLocalStorageProvider()],
   });
   const service = new StorageTaskService({
     operations: storage.operations,

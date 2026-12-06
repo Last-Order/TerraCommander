@@ -27,7 +27,8 @@ function createProjection(locators: readonly string[], ready = true) {
 describe('createDirectoryViewStore', () => {
   it('syncs listing projection, indexes rows, and prunes removed entries only when ready', () => {
     const initial = createProjection(['a', 'b', 'c'], true);
-    const store = createDirectoryViewStore(initial);
+    const store = createDirectoryViewStore();
+    store.getState().syncListing(initial);
 
     expect(Array.from(store.getState().rowIndexByLocator.entries())).toEqual([
       ['a', 0],
@@ -58,7 +59,8 @@ describe('createDirectoryViewStore', () => {
   });
 
   it('sequences viewport commands and only clears matching sequence numbers', () => {
-    const store = createDirectoryViewStore(createProjection(['a', 'b'], true));
+    const store = createDirectoryViewStore();
+    store.getState().syncListing(createProjection(['a', 'b'], true));
 
     store.getState().requestViewport({ locator: 'a', align: 'center', focus: false });
     const first = store.getState().viewportCommand;
@@ -77,7 +79,8 @@ describe('createDirectoryViewStore', () => {
   });
 
   it('selects multiple entries with an optional primary locator', () => {
-    const store = createDirectoryViewStore(createProjection(['a', 'b', 'c'], true));
+    const store = createDirectoryViewStore();
+    store.getState().syncListing(createProjection(['a', 'b', 'c'], true));
 
     store.getState().selectMany(['a', 'c'], 'c');
     expect([...store.getState().selectedLocators]).toEqual(['a', 'c']);

@@ -1,6 +1,10 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { AdapterRegistry, StorageAccess } from '../..';
 import { googleDriveAdapterFactory } from './google-drive-adapter';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 it.each([
   { spaceId: 'my-drive', driveId: undefined },
@@ -43,7 +47,8 @@ it.each([
     },
     logger: { event() {} },
   });
-  registry.register(googleDriveAdapterFactory(request));
+  vi.stubGlobal('fetch', request);
+  registry.register(googleDriveAdapterFactory());
   const storage = new StorageAccess(registry);
   const ref = { connectionId: 'account', spaceId: space.spaceId, locator: file.id };
   const patched = () => request.mock.calls.some(([, init]) => init?.method === 'PATCH');
@@ -175,7 +180,8 @@ it('enforces onlyIfEmpty and expected checksum/size preconditions before trashin
     },
     logger: { event() {} },
   });
-  registry.register(googleDriveAdapterFactory(request));
+  vi.stubGlobal('fetch', request);
+  registry.register(googleDriveAdapterFactory());
   const storage = new StorageAccess(registry);
   try {
     await registry.connect({

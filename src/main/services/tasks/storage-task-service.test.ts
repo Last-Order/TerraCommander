@@ -185,6 +185,10 @@ function setup() {
   const dependencies: StorageTaskDependencies = {
     operations,
     transfers: transfers as unknown as TransferService,
+    localPathBridge: {
+      resolveDirectory: vi.fn(),
+      resolvePaths: vi.fn(),
+    } as unknown as StorageTaskDependencies['localPathBridge'],
   };
   const service = new StorageTaskService(dependencies);
   const events: StorageTaskEvent[] = [];
@@ -539,7 +543,7 @@ it('runs DFS transfer batch discovery, handles non-fatal issues, and releases on
   });
   expect(pendingConflict.status).toBe('conflict');
 
-  service.cancelOwnerConfirmations(1);
+  service.cancelOwnerOperations(1);
   await vi.waitFor(() => expect(transfers.releasePlan).toHaveBeenCalledWith(0, 'batch-pending'));
   expect(service.getSnapshot().tasks[0]?.status).toBe('running');
 

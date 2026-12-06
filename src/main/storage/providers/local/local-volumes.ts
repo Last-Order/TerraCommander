@@ -1,28 +1,6 @@
-import type { Dirent, Stats } from 'node:fs';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { throwIfAborted } from '@main/storage/core/errors';
-
-export interface LocalVolumeDeps {
-  readonly platform: NodeJS.Platform;
-  stat(path: string): Promise<Pick<Stats, 'isDirectory'>>;
-  readdir(
-    path: string,
-    options: { withFileTypes: true },
-  ): Promise<Pick<Dirent, 'name' | 'isSymbolicLink'>[]>;
-  realpath(path: string): Promise<string>;
-  readFile(path: string, encoding: 'utf8'): Promise<string>;
-}
-
-const defaultLocalVolumeDeps: LocalVolumeDeps = {
-  get platform() {
-    return process.platform;
-  },
-  stat: (path) => stat(path),
-  readdir: (path, options) => readdir(path, options),
-  realpath: (path) => realpath(path),
-  readFile: (path, encoding) => readFile(path, encoding),
-};
 
 const windowsDriveLetters = Array.from(
   { length: 26 },
@@ -65,11 +43,11 @@ function unescapeProcMountPath(value: string): string {
   );
 }
 
-async function listWindowsVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): Promise<string[]> {
+async function listWindowsVolumes(signal?: AbortSignal): Promise<string[]> {
   throwIfAborted(signal);
   const probed = await Promise.all(
     windowsDriveLetters.map(async (drive) => {
-      const info = await deps.stat(drive).catch(() => undefined);
+      const info = await stat(drive).catch(() => undefined);
       return info?.isDirectory() ? drive : undefined;
     }),
   );
@@ -77,9 +55,9 @@ async function listWindowsVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): 
   return probed.filter((drive): drive is string => drive !== undefined);
 }
 
-async function listDarwinVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): Promise<string[]> {
+async function listDarwinVolumes(signal?: AbortSignal): Promise<string[]> {
   throwIfAborted(signal);
-  const entries = await deps.readdir('/Volumes', { withFileTypes: true }).catch(() => undefined);
+  const entries = await readdir('/Volumes', { withFileTypes: true }).catch(() => undefined);
   throwIfAborted(signal);
   if (!entries) return ['/'];
 
@@ -87,10 +65,10 @@ async function listDarwinVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): P
     entries.map(async (entry) => {
       const volumePath = posix.join('/Volumes', entry.name);
       if (entry.isSymbolicLink()) {
-        const resolved = await deps.realpath(volumePath).catch(() => undefined);
+        const resolved = await realpath(volumePath).catch(() => undefined);
         if (resolved === '/') return undefined;
       }
-      const info = await deps.stat(volumePath).catch(() => undefined);
+      const info = await stat(volumePath).catch(() => undefined);
       return info?.isDirectory() ? volumePath : undefined;
     }),
   );
@@ -101,9 +79,9 @@ async function listDarwinVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): P
   return ['/', ...unique];
 }
 
-async function listLinuxVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): Promise<string[]> {
+async function listLinuxVolumes(signal?: AbortSignal): Promise<string[]> {
   throwIfAborted(signal);
-  const content = await deps.readFile('/proc/mounts', 'utf8').catch(() => undefined);
+  const content = await readFile('/proc/mounts', 'utf8').catch(() => undefined);
   throwIfAborted(signal);
   if (!content) return ['/'];
 
@@ -125,13 +103,10 @@ async function listLinuxVolumes(deps: LocalVolumeDeps, signal?: AbortSignal): Pr
   return ['/', ...sorted];
 }
 
-export async function listLocalVolumes(
-  signal?: AbortSignal,
-  deps: LocalVolumeDeps = defaultLocalVolumeDeps,
-): Promise<string[]> {
+export async function listLocalVolumes(signal?: AbortSignal): Promise<string[]> {
   throwIfAborted(signal);
-  if (deps.platform === 'win32') return listWindowsVolumes(deps, signal);
-  if (deps.platform === 'darwin') return listDarwinVolumes(deps, signal);
-  if (deps.platform === 'linux') return listLinuxVolumes(deps, signal);
+  if (process.platform === 'win32') return listWindowsVolumes(signal);
+  if (process.platform === 'darwin') return listDarwinVolumes(signal);
+  if (process.platform === 'linux') return listLinuxVolumes(signal);
   return ['/'];
 }

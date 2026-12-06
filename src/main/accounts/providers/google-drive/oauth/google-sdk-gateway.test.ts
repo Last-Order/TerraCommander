@@ -1,26 +1,26 @@
 import { gaxios, LoginTicket, OAuth2Client, type VerifyIdTokenOptions } from 'google-auth-library';
-import { describe, expect, it, vi } from 'vitest';
-import { DRIVE_SCOPE } from '../models';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GOOGLE_DRIVE_SCOPES } from '../models';
 import { TEST_CLIENT_ID } from '../testing/fixtures';
 import { googleRequestError } from './google-errors';
 import { GoogleSdkGateway } from './google-sdk-gateway';
 
+const driveScope = GOOGLE_DRIVE_SCOPES[2];
+
 /** Exercise the real SDK's request construction without contacting Google's endpoints. */
 function gatewayFixture(responses: unknown[]) {
   const requests: gaxios.GaxiosOptionsPrepared[] = [];
-  const gateway = new GoogleSdkGateway(
-    { clientId: TEST_CLIENT_ID },
-    () =>
-      new gaxios.Gaxios({
-        adapter: async <T>(options: gaxios.GaxiosOptionsPrepared) => {
-          requests.push(options);
-          return Object.assign(new Response(null, { status: 200 }), {
-            config: options,
-            data: responses.shift() as T,
-          });
-        },
-      }),
-  );
+  const transport = gaxios.Gaxios.prototype as unknown as {
+    _defaultAdapter(options: gaxios.GaxiosOptionsPrepared): Promise<gaxios.GaxiosResponse<unknown>>;
+  };
+  vi.spyOn(transport, '_defaultAdapter').mockImplementation(async (options) => {
+    requests.push(options);
+    return Object.assign(new Response(null, { status: 200 }), {
+      config: options,
+      data: responses.shift(),
+    });
+  });
+  const gateway = new GoogleSdkGateway({ clientId: TEST_CLIENT_ID });
   return { gateway, requests };
 }
 
@@ -43,6 +43,11 @@ function stubIdentityVerification(ticket: LoginTicket) {
 }
 
 describe('Google SDK integration boundary', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it('uses offline Desktop OAuth with PKCE, account selection, and exact code exchange', async () => {
     const fixture = gatewayFixture([
       {
@@ -50,7 +55,7 @@ describe('Google SDK integration boundary', () => {
         refresh_token: 'private-refresh',
         id_token: 'private-id-token',
         expires_in: 3600,
-        scope: `openid email ${DRIVE_SCOPE}`,
+        scope: `openid email ${driveScope}`,
         token_type: 'Bearer',
       },
     ]);
@@ -94,7 +99,7 @@ describe('Google SDK integration boundary', () => {
       access_token: 'access',
       id_token: 'id-token',
       expires_in: 3600,
-      scope: DRIVE_SCOPE,
+      scope: driveScope,
     };
     const fixture = gatewayFixture([raw, { ...raw }]);
     const request = {

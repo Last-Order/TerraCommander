@@ -5,7 +5,7 @@ import type { JsonValue } from '@shared/json';
 import { AccountError, assertNotCancelled } from '../core/errors';
 import { connectionDefinition, parseAccountData, type CredentialBinding } from '../core/models';
 import { waitForAccountOperation } from '../core/operations';
-import type { AccountCipher, CredentialStorePort } from '../core/ports';
+import { SafeStorageAccountCipher } from '../infrastructure/safe-storage-cipher';
 
 const envelopeSchema = z.strictObject({
   version: z.literal(1),
@@ -18,8 +18,8 @@ const envelopeSchema = z.strictObject({
 });
 
 /** The shared envelope binds encrypted payloads to one account and one immutable connection. */
-export class CredentialStore implements CredentialStorePort {
-  constructor(private readonly cipher: AccountCipher) {}
+export class CredentialStore {
+  private readonly cipher = new SafeStorageAccountCipher();
 
   async encrypt(
     binding: CredentialBinding,

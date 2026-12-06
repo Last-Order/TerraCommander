@@ -165,11 +165,11 @@ export class TaskGroupCoordinator<
     return false;
   }
 
-  waitForCapacity(groupId: number, signal: AbortSignal, limit = 64): Promise<void> {
+  private waitForCapacity(groupId: number, signal: AbortSignal): Promise<void> {
     const available = () => {
       const record = this.records.get(groupId);
       if (!record) return true;
-      return record.summary.queued + record.summary.running + record.summary.paused < limit;
+      return record.summary.queued + record.summary.running + record.summary.paused < 64;
     };
     if (signal.aborted) return Promise.reject(new Error('Task cancelled'));
     if (available()) return Promise.resolve();

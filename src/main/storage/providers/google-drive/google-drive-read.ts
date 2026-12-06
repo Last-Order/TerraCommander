@@ -11,10 +11,9 @@ import { driveFailure } from './google-drive-errors';
 export async function readGoogleDriveContent(
   id: string,
   authorization: GoogleDriveAuthorization,
-  request: typeof fetch,
+  logger: StorageLogger,
   context: OperationContext,
   range?: ByteRange,
-  logger?: StorageLogger,
 ): Promise<ReadHandle> {
   throwIfAborted(context.signal);
   const accessToken = await authorization.getAccessToken(context);
@@ -34,13 +33,12 @@ export async function readGoogleDriveContent(
   let disposed = false;
   let status: number | undefined;
   function logFailure(error: unknown, stage: 'headers' | 'body') {
-    if (logger)
-      logGoogleDriveFailure(logger, error, {
-        stage,
-        timedOut,
-        rangeRequested: range !== undefined,
-        ...(status !== undefined ? { status } : {}),
-      });
+    logGoogleDriveFailure(logger, error, {
+      stage,
+      timedOut,
+      rangeRequested: range !== undefined,
+      ...(status !== undefined ? { status } : {}),
+    });
   }
   async function dispose(destroyStream = true) {
     if (disposed) return;
@@ -52,7 +50,7 @@ export async function readGoogleDriveContent(
     await reader?.cancel().catch(() => {});
   }
   try {
-    const response = await request(
+    const response = await fetch(
       `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`,
       {
         headers: {

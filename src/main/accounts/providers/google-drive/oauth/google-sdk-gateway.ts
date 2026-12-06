@@ -9,16 +9,42 @@ import { assertNotCancelled, AccountError } from '@main/accounts/core/errors';
 import { parseAccountData } from '@main/accounts/core/models';
 import type { OperationContext } from '@main/common/operation-context';
 import { GOOGLE_DRIVE_SCOPES } from '../models';
-import type {
-  GoogleAccountGateway,
-  GoogleAccountProfile,
-  GoogleAuthorizationGrant,
-  GoogleAuthorizationRequest,
-  GoogleClientConfiguration,
-  GoogleCodeExchange,
-  GoogleTokenSet,
-} from '../ports';
+import type { GoogleClientConfiguration } from './client-configuration';
 import { googleRequestError } from './google-errors';
+
+export interface GoogleTokenSet {
+  accessToken: string;
+  expiresAt: number;
+  refreshToken?: string | undefined;
+  refreshExpiresAt?: number | undefined;
+  grantedScopes?: string[] | undefined;
+}
+
+export interface GoogleAccountProfile {
+  email?: string | undefined;
+  displayName?: string | undefined;
+}
+
+export interface GoogleAuthorizationGrant extends GoogleTokenSet {
+  subject: string;
+  email?: string | undefined;
+  grantedScopes: string[];
+}
+
+export interface GoogleAuthorizationRequest {
+  redirectUri: string;
+  state: string;
+  nonce: string;
+  codeChallenge: string;
+  loginHint?: string | undefined;
+}
+
+export interface GoogleCodeExchange {
+  redirectUri: string;
+  code: string;
+  codeVerifier: string;
+  nonce: string;
+}
 
 const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
@@ -39,16 +65,11 @@ const profileSchema = z.object({
   user: z.object({ emailAddress: z.string().optional(), displayName: z.string().optional() }),
 });
 
-type TransportFactory = () => gaxios.Gaxios;
-
 /** SDK calls and the Drive probe share the same transport policy, never SDK request replay. */
-export class GoogleSdkGateway implements GoogleAccountGateway {
+export class GoogleSdkGateway {
   readonly clientId: string | undefined;
 
-  constructor(
-    private readonly configuration: GoogleClientConfiguration | undefined,
-    private readonly transportFactory: TransportFactory = () => new gaxios.Gaxios(),
-  ) {
+  constructor(private readonly configuration: GoogleClientConfiguration | undefined) {
     this.clientId = configuration?.clientId;
   }
 
@@ -150,7 +171,7 @@ export class GoogleSdkGateway implements GoogleAccountGateway {
       clientAuthentication: this.configuration.clientSecret
         ? ClientAuthentication.ClientSecretPost
         : ClientAuthentication.None,
-      transporter: this.transportFactory(),
+      transporter: new gaxios.Gaxios(),
     });
     client.transporter.interceptors.request.add({
       resolved: async (options) => {

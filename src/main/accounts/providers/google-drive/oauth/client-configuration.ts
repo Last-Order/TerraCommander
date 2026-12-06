@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { parseAccountData } from '@main/accounts/core/models';
-import type { GoogleClientConfiguration } from '../ports';
+
+export interface GoogleClientConfiguration {
+  clientId: string;
+  clientSecret?: string | undefined;
+}
 
 const clientSchema = z.strictObject({
   clientId: z.string().regex(/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/),

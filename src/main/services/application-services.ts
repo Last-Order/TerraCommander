@@ -1,18 +1,13 @@
+import { app } from 'electron';
 import type { AppLanguage } from '@shared/language';
 import { LazyService } from './lazy-service';
-import type { DownloadPreferences } from './preferences/download-preferences';
+import { DownloadPreferences } from './preferences/download-preferences';
 import type { StorageServices } from './storage/storage-services';
 import type { StorageTaskService } from './tasks/storage-task-service';
-import type { TransferPreferences } from './tasks/transfer-preferences';
+import { TransferPreferences } from './tasks/transfer-preferences';
 
 type AccountModule = typeof import('../accounts/runtime/desktop-accounts');
 export type AccountRuntime = ReturnType<AccountModule['createDesktopAccountServices']>;
-
-interface ApplicationServicesOptions {
-  whenReady: () => Promise<void>;
-  getLanguage?: () => AppLanguage;
-  loadAccounts?: () => Promise<AccountModule>;
-}
 
 /** Lightweight host: constructing it neither loads integrations nor opens their stores. */
 export class ApplicationServices {
@@ -24,44 +19,36 @@ export class ApplicationServices {
   private readonly taskPreferenceSubscriptions = new WeakMap<StorageTaskService, () => void>();
   private disposal: Promise<void> | undefined;
 
-  constructor(options: ApplicationServicesOptions) {
+  constructor(getLanguage?: () => AppLanguage) {
     this.downloadPreferences = new LazyService({
       create: async (signal) => {
-        await options.whenReady();
+        await app.whenReady();
         signal.throwIfAborted();
-        const { createDesktopDownloadPreferences } =
-          await import('./preferences/desktop-download-preferences');
-        signal.throwIfAborted();
-        return createDesktopDownloadPreferences();
+        return new DownloadPreferences();
       },
       dispose: async () => {},
     });
     this.transferPreferences = new LazyService({
       create: async (signal) => {
-        await options.whenReady();
+        await app.whenReady();
         signal.throwIfAborted();
-        const { createDesktopTransferPreferences } =
-          await import('./tasks/desktop-transfer-preferences');
-        signal.throwIfAborted();
-        return createDesktopTransferPreferences();
+        return new TransferPreferences();
       },
       dispose: async () => {},
     });
     this.accounts = new LazyService({
       create: async (signal) => {
-        await options.whenReady();
+        await app.whenReady();
         signal.throwIfAborted();
-        const module = await (options.loadAccounts
-          ? options.loadAccounts()
-          : import('../accounts/runtime/desktop-accounts'));
+        const module = await import('../accounts/runtime/desktop-accounts');
         signal.throwIfAborted();
-        return module.createDesktopAccountServices(options.getLanguage);
+        return module.createDesktopAccountServices(getLanguage);
       },
       dispose: (runtime) => runtime.dispose(),
     });
     this.storage = new LazyService({
       create: async (signal) => {
-        await options.whenReady();
+        await app.whenReady();
         signal.throwIfAborted();
         const { createDesktopStorageServices } = await import('./storage/desktop-storage-services');
         signal.throwIfAborted();

@@ -49,11 +49,7 @@ import { projectDirectoryEffects } from './directory-effects';
 import { SourceCleanupError, toBrowserErrorCode, toTaskFailure } from './task-errors';
 import { TaskEventCoalescer } from './task-event-coalescer';
 import { resolveTargetLockKeys, slotConflictKey } from './task-locks';
-import {
-  createCrossSourceTransferConfig,
-  createTransferHandler,
-  type InternalTransferInput,
-} from './transfer-handler';
+import { createTransferHandler, type InternalTransferInput } from './transfer-handler';
 import {
   queueOwnerId,
   TransferSessionCoordinator,
@@ -156,14 +152,14 @@ export type StorageTaskOperations = Pick<
 export interface StorageTaskDependencies {
   operations: StorageTaskOperations;
   transfers: TransferService;
-  localPathBridge?: LocalPathBridge | undefined;
+  localPathBridge: LocalPathBridge;
 }
 
 /** Owns session task scheduling, directory discovery, and snapshot projection. */
 export class StorageTaskService {
   private readonly operations: StorageTaskOperations;
   private readonly transfers: TransferService;
-  private readonly localPathBridge?: LocalPathBridge | undefined;
+  private readonly localPathBridge: LocalPathBridge;
   private readonly queue: TaskQueue<
     InternalTaskDefinitions,
     InternalGroupDefinitions,
@@ -198,11 +194,7 @@ export class StorageTaskService {
         delete: this.createDeleteHandler(),
         copy: this.createCopyHandler(),
         move: this.createMoveHandler(),
-        transfer: createTransferHandler(
-          'transfer',
-          createCrossSourceTransferConfig(this.transfers, callbacks),
-          callbacks,
-        ),
+        transfer: createTransferHandler(this.transfers, callbacks),
         'cleanup-move-source': this.createCleanupMoveSourceHandler(),
       },
       {
@@ -367,7 +359,6 @@ export class StorageTaskService {
     request: TransferFromLocalDialogRequest,
     pickPaths: () => Promise<readonly string[]>,
   ): Promise<PasteEntriesResponse> {
-    if (!this.localPathBridge) throw new StorageError('Unsupported');
     const result = await this.session.runWithDialogLock(owner, async () => {
       await this.validateLocalTransferTarget(request.targetParent, request.kind === 'directory');
       const paths = await pickPaths();
@@ -386,7 +377,6 @@ export class StorageTaskService {
     owner: number,
     request: TransferFromLocalPathsRequest,
   ): Promise<PasteEntriesResponse> {
-    if (!this.localPathBridge) throw new StorageError('Unsupported');
     const groups = await this.localPathBridge.resolvePaths(request.paths);
     if (groups.length === 0) return { status: 'started' };
     let lastResponse: PasteEntriesResponse = { status: 'started' };
@@ -410,7 +400,6 @@ export class StorageTaskService {
     owner: number,
     request: TransferToLocalDirectoryRequest,
   ): Promise<PasteEntriesResponse> {
-    if (!this.localPathBridge) throw new StorageError('Unsupported');
     let resolved: Awaited<ReturnType<LocalPathBridge['resolveDirectory']>>;
     try {
       resolved = await this.localPathBridge.resolveDirectory(request.directory);
@@ -476,10 +465,6 @@ export class StorageTaskService {
 
   cancelTransferConfirmation(owner: number, confirmationId: string): Promise<void> {
     return this.session.cancelTransferConfirmation(owner, confirmationId);
-  }
-
-  cancelOwnerConfirmations(owner: number): void {
-    this.session.cancelOwnerConfirmations(owner);
   }
 
   cancelOwnerOperations(owner: number): void {

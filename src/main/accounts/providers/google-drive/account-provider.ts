@@ -11,8 +11,10 @@ import { GoogleDriveCredentialResolver } from './credential-resolver';
 import type { AccountGrantWriter } from './grant-writer';
 import { requireDriveScope, type GoogleAccountRecord } from './models';
 import type { GoogleAuthorizationFlow } from './oauth/authorization-flow';
-import type { GoogleAccountGateway } from './ports';
+import type { GoogleSdkGateway } from './oauth/google-sdk-gateway';
 import type { GoogleTokenProvider } from './token-provider';
+
+const AUTHORIZATION_TIMEOUT_MS = 5 * 60_000;
 
 const browserSetupSchema = z.strictObject({
   method: z.literal('browser'),
@@ -23,11 +25,9 @@ interface GoogleAccountProviderOptions {
   repository: GoogleAccountRepository;
   grantWriter: AccountGrantWriter;
   authorization: GoogleAuthorizationFlow;
-  gateway: GoogleAccountGateway;
+  gateway: GoogleSdkGateway;
   tokens: GoogleTokenProvider;
-  now: () => number;
-  authorizationTimeoutMs?: number;
-  logger?: StructuredLogger;
+  logger: StructuredLogger;
 }
 
 interface AuthorizationAttempt {
@@ -49,7 +49,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     this.resolver = new GoogleDriveCredentialResolver(options.repository, options.tokens);
   }
 
-  async add(request: AccountSetupRequest, ctx: OperationContext = {}): Promise<string> {
+  async add(request: AccountSetupRequest, ctx: OperationContext): Promise<string> {
     parseAccountData(browserSetupSchema, request, 'InvalidArgument');
     return this.authorize(undefined, ctx);
   }
@@ -57,7 +57,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
   async updateAuthentication(
     id: string,
     request: AccountSetupRequest,
-    ctx: OperationContext = {},
+    ctx: OperationContext,
   ): Promise<void> {
     parseAccountData(browserSetupSchema, request, 'InvalidArgument');
     this.assertOpen();
@@ -73,7 +73,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     return this.resolver.resolve(reference, ctx);
   }
 
-  async verify(id: string, ctx: OperationContext = {}): Promise<AccountCheck> {
+  async verify(id: string, ctx: OperationContext): Promise<AccountCheck> {
     this.assertOpen();
     this.options.repository.get(id);
     const scope = accountOperationScope(ctx, this.accountSignal(id));
@@ -121,7 +121,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     }
   }
 
-  async remove(id: string, ctx: OperationContext = {}): Promise<void> {
+  async remove(id: string, ctx: OperationContext): Promise<void> {
     this.assertOpen();
     assertNotCancelled(ctx.signal);
     const record = this.options.repository.get(id);
@@ -171,7 +171,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
     const scope = accountOperationScope(
       ctx,
       AbortSignal.any([this.lifetime.signal, attempt.controller.signal]),
-      this.options.authorizationTimeoutMs ?? 5 * 60_000,
+      AUTHORIZATION_TIMEOUT_MS,
     );
     let releaseBlock: (() => void) | undefined;
     let reuseRefreshToken =
@@ -232,7 +232,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
   }
 
   private timestamp(): string {
-    return new Date(this.options.now()).toISOString();
+    return new Date().toISOString();
   }
 
   private assertOpen(): void {
@@ -241,7 +241,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
 
   private log(operation: string, result: string, errorCode?: string): void {
     try {
-      this.options.logger?.event('google-drive.account', {
+      this.options.logger.event('google-drive.account', {
         operation,
         result,
         ...(errorCode ? { errorCode } : {}),

@@ -2,9 +2,13 @@ import { mkdir, mkdtempDisposable, realpath, symlink, utimes, writeFile } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+
+const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
+vi.mock('@main/storage/providers/local/local-volumes', () => ({
+  listLocalVolumes: mockListVolumes,
+}));
+
 import { accountFixture } from '@main/accounts/providers/google-drive/testing/fixtures';
-import { createAccountServices } from '@main/accounts/runtime/account-services';
-import { FakeAccountCipher, MemoryAccountStore } from '@main/accounts/testing/fixtures';
 import { createDefaultStorageProviders } from './providers/default-providers';
 import { createGoogleDriveStorageProvider } from './providers/google-drive-storage-provider';
 import { internalLocalConnectionId } from './providers/local-storage-provider';
@@ -32,9 +36,8 @@ function createServices(
   getAccounts: StorageServicesOptions['getAccounts'],
   localVolumes?: () => Promise<string[]>,
 ) {
-  const providers = localVolumes
-    ? [createLocalStorageProvider(localVolumes), createGoogleDriveStorageProvider()]
-    : createDefaultStorageProviders();
+  if (localVolumes) mockListVolumes.mockImplementation(localVolumes);
+  const providers = createDefaultStorageProviders();
   const preferences = new StoragePreferences(snapshotStore, {
     validateSpace: createStoredSpaceValidator(providers),
   });
@@ -126,10 +129,7 @@ it('restores a chosen local space and confines browsing to its saved root', asyn
 
   const resolvedRoot = await realpath(root);
   const snapshotStore = memorySnapshotStore();
-  const accounts = createAccountServices({
-    store: new MemoryAccountStore(),
-    cipher: new FakeAccountCipher(),
-  });
+  const { runtime: accounts } = accountFixture();
   function openServices() {
     return createServices(
       snapshotStore,
