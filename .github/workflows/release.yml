@@ -1,0 +1,251 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Detect version bump
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { appendFileSync } from "node:fs";
+            import { isPrereleaseVersion, readPackageVersion } from "./scripts/changelog.mjs";
+
+            function setOutput(name, value) {
+              appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+            }
+
+            function tagExists(tag) {
+              try {
+                execFileSync("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}`], {
+                  stdio: "ignore",
+                });
+                return true;
+              } catch {
+                return false;
+              }
+            }
+
+            function readPreviousVersion(beforeSha) {
+              if (!beforeSha || /^0+$/.test(beforeSha)) return null;
+              try {
+                const raw = execFileSync("git", ["show", `${beforeSha}:package.json`], {
+                  encoding: "utf8",
+                  stdio: ["ignore", "pipe", "ignore"],
+                });
+                return JSON.parse(raw).version ?? null;
+              } catch {
+                return null;
+              }
+            }
+
+            const version = readPackageVersion(process.cwd());
+            const tag = `v${version}`;
+            const isPrerelease = isPrereleaseVersion(version);
+            const hasTag = tagExists(tag);
+
+            let shouldRelease = false;
+            if (process.env.EVENT_NAME === "workflow_dispatch") {
+              if (hasTag) {
+                console.error(`Tag ${tag} already exists. Bump package.json version before releasing.`);
+                process.exit(1);
+              }
+              shouldRelease = true;
+            } else {
+              const previousVersion = readPreviousVersion(process.env.BEFORE_SHA);
+              if (previousVersion === version) {
+                console.log(`package.json version unchanged (${version}); skipping release.`);
+              } else if (hasTag) {
+                console.log(`Tag ${tag} already exists; skipping release.`);
+              } else {
+                console.log(`Detected version bump: ${previousVersion ?? "<none>"} -> ${version}`);
+                shouldRelease = true;
+              }
+            }
+
+            setOutput("should_release", String(shouldRelease));
+            setOutput("version", version);
+            setOutput("tag", tag);
+            setOutput("is_prerelease", String(isPrerelease));
+          '
+
+  verify:
+    needs: detect
+    if: needs.detect.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run repository checks
+        run: npm run check
+
+  build:
+    needs: [detect, verify]
+    if: needs.detect.outputs.should_release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: win
+            os: windows-latest
+            dist_script: dist:win
+            artifact_paths: |
+              dist/*.exe
+          - platform: mac
+            os: macos-latest
+            dist_script: dist:mac
+            artifact_paths: |
+              dist/*.dmg
+              dist/*.zip
+          - platform: linux
+            os: ubuntu-latest
+            dist_script: dist:linux
+            artifact_paths: |
+              dist/*.AppImage
+              dist/*.deb
+              dist/*.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and package (${{ matrix.platform }})
+        env:
+          VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_DRIVE_CLIENT_ID }}
+          VITE_GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.VITE_GOOGLE_DRIVE_CLIENT_SECRET }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run ${{ matrix.dist_script }}
+
+      - name: Upload ${{ matrix.platform }} artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.platform }}
+          path: ${{ matrix.artifact_paths }}
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [detect, build]
+    if: needs.detect.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        shell: bash
+        run: |
+          LC_ALL=C sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Generate release notes
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: node scripts/generate-release-notes.mjs --version "$VERSION" --output release-notes.md
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.detect.outputs.is_prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          releases_json=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+
+          published_id=$(jq -r --arg tag "$TAG" \
+            '[add[] | select(.draft == false and .tag_name == $tag) | .id][0] // empty' <<< "$releases_json")
+          if [ -n "$published_id" ]; then
+            echo "A published release for $TAG already exists (id=$published_id)." >&2
+            exit 1
+          fi
+
+          draft_ids=$(jq -r --arg tag "$TAG" \
+            'add[] | select(.draft == true and .tag_name == $tag) | .id' <<< "$releases_json")
+          for draft_id in $draft_ids; do
+            echo "Replacing existing draft release id=$draft_id for $TAG"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$draft_id"
+          done
+
+          args=(
+            release create "$TAG"
+            --draft
+            --title "$TAG"
+            --target "$GITHUB_SHA"
+            --notes-file release-notes.md
+          )
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+
+          gh "${args[@]}" release-assets/*

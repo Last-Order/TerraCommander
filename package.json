@@ -3,8 +3,13 @@
   "version": "1.0.0-beta.1",
   "private": true,
   "description": "Electron application scaffold",
+  "homepage": "https://github.com/Last-Order/TerraCommander",
   "license": "UNLICENSED",
   "author": "TerraCommander",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Last-Order/TerraCommander.git"
+  },
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
@@ -21,7 +26,12 @@
     "build": "npm run typecheck && electron-vite build",
     "check": "npm run format:check && npm run lint && npm run test && npm run build",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder --win"
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
+    "changelog:archive": "node scripts/archive-changelog.mjs",
+    "release:notes": "node scripts/generate-release-notes.mjs"
   },
   "dependencies": {
     "@mantine/core": "9.7.4",

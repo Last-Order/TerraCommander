@@ -55,6 +55,16 @@ Each topic has one primary document; reference it rather than repeating its rule
 
 Update the primary document only when a change affects a design decision, ownership boundary, long-term constraint, or documented development procedure. Adding or changing a feature or UI behavior does not by itself justify a documentation update. Keep temporary plans and historical delivery scope out of current architecture guidance.
 
+## Changelog
+
+Maintain user-facing release notes in `changelog/` rather than in architecture docs or a single monolithic changelog file:
+
+- Record pending changes in [changelog/unreleased.md](changelog/unreleased.md) under `Breaking Changes`, `Added`, `Changed`, `Fixed`, or `Removed`.
+- After completing any user-visible change — new features, meaningful UX or performance improvements, user-facing bug fixes, removals, or breaking changes — update [changelog/unreleased.md](changelog/unreleased.md) as part of the same task.
+- Do not add entries for non-user-facing changes such as pure refactors, test-only additions, lint/format/type fixes, CI/workflow tweaks, `site/` updates, or documentation-only edits.
+- Write concise, user-oriented single bullets describing what changed for the user (avoid internal symbol names or file paths). If a follow-up change refines an unreleased feature, update or consolidate the existing bullet instead of adding duplicate entries.
+- When bumping `version` in [package.json](package.json), archive [changelog/unreleased.md](changelog/unreleased.md) to `changelog/v<version>.md` and reset `unreleased.md` via `npm run changelog:archive` in the same commit. Release builds read `changelog/v<version>.md` first, fall back to `changelog/unreleased.md`, and finally fall back to Git commit history.
+
 ## Development Commands
 
 Use the scripts in [package.json](package.json) for command definitions:
@@ -64,8 +74,10 @@ npm ci                 # Install locked dependencies
 npm run dev            # Start development
 npm run check          # Run the repository checks
 npm run build          # Build for production
-npm run pack           # Create an unpacked application
-npm run dist           # Create release packages
+npm run pack              # Create an unpacked application
+npm run dist              # Create release packages for the current OS
+npm run changelog:archive # Archive unreleased notes into changelog/v<version>.md
+npm run release:notes     # Preview release notes for the current version
 ```
 
 Documentation-only changes require formatting and reference checks, not a full build. For code changes, run checks appropriate to the affected functionality.
