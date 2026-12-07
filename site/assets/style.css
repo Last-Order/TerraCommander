@@ -702,6 +702,13 @@ main {
 }
 
 @media (max-width: 720px) {
+  .header-inner {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+
   .hero {
     padding: 56px 0 40px;
   }
