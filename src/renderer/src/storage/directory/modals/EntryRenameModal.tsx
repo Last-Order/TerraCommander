@@ -1,6 +1,7 @@
-import { Button, Group, Modal, Stack, TextInput } from '@mantine/core';
+import { Button, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-context';
 import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
@@ -40,44 +41,38 @@ export function EntryRenameModal({ entry, onClose }: EntryRenameProps) {
   };
 
   return (
-    <Modal
-      opened
-      centered
-      title={t('renameEntry')}
-      onClose={onClose}
-      closeButtonProps={{ 'aria-label': t('common:close') }}
-    >
-      <form
+    <AppDialog opened variant="compact" title={t('renameEntry')} onClose={onClose}>
+      <AppDialogContent
         onSubmit={(event) => {
           event.preventDefault();
           void rename();
         }}
-      >
-        <Stack>
-          <TextInput
-            data-autofocus
-            label={t('entryName')}
-            value={name}
-            maxLength={32_768}
-            error={!valid && name.length > 0 ? t('invalidEntryName') : undefined}
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-            }}
-            onFocus={(event) => {
-              const extension = entry.kind === 'file' ? name.lastIndexOf('.') : -1;
-              event.currentTarget.setSelectionRange(0, extension > 0 ? extension : name.length);
-            }}
-          />
-          <Group justify="flex-end">
+        footer={
+          <>
             <Button variant="default" onClick={onClose}>
               {t('common:cancel')}
             </Button>
             <Button type="submit" disabled={!valid || name === entry.name}>
               {t('common:save')}
             </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
+          </>
+        }
+      >
+        <TextInput
+          data-autofocus
+          label={t('entryName')}
+          value={name}
+          maxLength={32_768}
+          error={!valid && name.length > 0 ? t('invalidEntryName') : undefined}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+          }}
+          onFocus={(event) => {
+            const extension = entry.kind === 'file' ? name.lastIndexOf('.') : -1;
+            event.currentTarget.setSelectionRange(0, extension > 0 ? extension : name.length);
+          }}
+        />
+      </AppDialogContent>
+    </AppDialog>
   );
 }

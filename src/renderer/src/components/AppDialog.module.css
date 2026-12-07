@@ -1,0 +1,65 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.compact {
+  --modal-content-max-height: min(28rem, calc(100dvh - var(--modal-y-offset) * 2));
+}
+
+.panel {
+  --modal-content-max-height: min(34rem, calc(100dvh - var(--modal-y-offset) * 2));
+}
+
+.wizard {
+  --modal-content-height: 34rem;
+}
+
+.workspace {
+  --modal-content-height: 39rem;
+}
+
+.header {
+  flex: none;
+  min-block-size: 3.5rem;
+  padding: 0.75rem 1.5rem;
+  border-block-end: 1px solid var(--mantine-color-default-border);
+}
+
+.title {
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.stepBody {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 1.25rem 1.5rem;
+}
+
+.stepFooter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.875rem 1.5rem;
+  border-block-start: 1px solid var(--mantine-color-default-border);
+}

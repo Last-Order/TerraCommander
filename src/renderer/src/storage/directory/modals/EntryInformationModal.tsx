@@ -1,7 +1,8 @@
-import { Group, Loader, Modal } from '@mantine/core';
+import { Group, Loader } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { formatSize } from '@renderer/format/size';
 import { errorKey, resultOf } from '@renderer/storage/storage-client';
 import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context';
@@ -97,32 +98,28 @@ export function EntryInformationModal({ entries, onClose }: EntryInformationProp
       : formatSize(total, sizeFormatter);
 
   return (
-    <Modal
-      opened
-      onClose={onClose}
-      title={t('entryInformation')}
-      closeButtonProps={{ 'aria-label': t('common:close') }}
-      centered
-    >
-      <dl className={classes.entryInformation}>
-        <dt>{t(multiple ? 'entrySelection' : 'entryName')}</dt>
-        <dd>{multiple ? t('entrySelectionCount', { count: entries.length }) : first.name}</dd>
-        <dt>{t(multiple ? 'entryTotalSize' : 'entrySize')}</dt>
-        <dd aria-live="polite">
-          {calculating ? (
-            <Group gap="xs">
-              <Loader size="xs" aria-hidden="true" />
-              {t('calculatingEntrySize')}
-            </Group>
-          ) : (
-            size
-          )}
-        </dd>
-        <dt>{t(multiple ? 'entryLatestModifiedAt' : 'entryModifiedAt')}</dt>
-        <dd>{latestModifiedAt === undefined ? '—' : dateFormatter.format(latestModifiedAt)}</dd>
-        <dt>{t(multiple ? 'entryParentPath' : 'entryPath')}</dt>
-        <dd>{path}</dd>
-      </dl>
-    </Modal>
+    <AppDialog opened variant="panel" onClose={onClose} title={t('entryInformation')}>
+      <AppDialogContent>
+        <dl className={classes.entryInformation}>
+          <dt>{t(multiple ? 'entrySelection' : 'entryName')}</dt>
+          <dd>{multiple ? t('entrySelectionCount', { count: entries.length }) : first.name}</dd>
+          <dt>{t(multiple ? 'entryTotalSize' : 'entrySize')}</dt>
+          <dd aria-live="polite">
+            {calculating ? (
+              <Group gap="xs">
+                <Loader size="xs" aria-hidden="true" />
+                {t('calculatingEntrySize')}
+              </Group>
+            ) : (
+              size
+            )}
+          </dd>
+          <dt>{t(multiple ? 'entryLatestModifiedAt' : 'entryModifiedAt')}</dt>
+          <dd>{latestModifiedAt === undefined ? '—' : dateFormatter.format(latestModifiedAt)}</dd>
+          <dt>{t(multiple ? 'entryParentPath' : 'entryPath')}</dt>
+          <dd>{path}</dd>
+        </dl>
+      </AppDialogContent>
+    </AppDialog>
   );
 }

@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
+import { AppDialogContent } from '@renderer/components/AppDialog';
 import type { StorageConnectionSummary } from '@shared/storage-browser';
 import { errorKey, resultOf } from '../storage-client';
 import { formatStorageLabel } from '../storage-labels';
@@ -93,52 +94,57 @@ export function SpacePicker({ connection, onBusy, onCancel, onChanged, onSaved }
   }
 
   return (
-    <Stack gap="md">
-      <Group justify="space-between" gap="xs">
-        <Text size="sm" c="dimmed">
-          {formatStorageLabel(connection.detail ?? connection.name, t)}
-        </Text>
-        <ActionIcon
-          variant="subtle"
-          aria-label={t('refreshSpaces')}
-          title={t('refreshSpaces')}
-          loading={action === 'refresh'}
-          disabled={loading || action !== null}
-          onClick={() => void refreshSpaces()}
-        >
-          <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
-        </ActionIcon>
-      </Group>
-      {loading && <Loader size="sm" aria-label={t('discoveringSpaces')} />}
-      {!loading && !error && choices.length === 0 && (
-        <Text size="sm" c="dimmed">
-          {t('noAvailableSpaces')}
-        </Text>
-      )}
-      <div className={classes.spaceChoices}>
-        {choices.map(({ space, available }) => (
-          <Checkbox
-            key={space.id}
-            label={formatStorageLabel(space.name, t)}
-            description={available ? undefined : t('spaceUnavailable')}
-            checked={selected.has(space.id)}
+    <AppDialogContent
+      footer={
+        <>
+          <Button variant="default" disabled={action !== null} onClick={onCancel}>
+            {t('common:cancel')}
+          </Button>
+          <Button
+            loading={action === 'save'}
             disabled={loading || action !== null}
-            onChange={(event) => toggle(space.id, event.currentTarget.checked)}
-          />
-        ))}
-      </div>
-      <Group justify="flex-end">
-        <Button variant="default" disabled={action !== null} onClick={onCancel}>
-          {t('common:cancel')}
-        </Button>
-        <Button
-          loading={action === 'save'}
-          disabled={loading || action !== null}
-          onClick={() => void save()}
-        >
-          {t('common:save')}
-        </Button>
-      </Group>
-    </Stack>
+            onClick={() => void save()}
+          >
+            {t('common:save')}
+          </Button>
+        </>
+      }
+    >
+      <Stack gap="md">
+        <Group justify="space-between" gap="xs">
+          <Text size="sm" c="dimmed">
+            {formatStorageLabel(connection.detail ?? connection.name, t)}
+          </Text>
+          <ActionIcon
+            variant="subtle"
+            aria-label={t('refreshSpaces')}
+            title={t('refreshSpaces')}
+            loading={action === 'refresh'}
+            disabled={loading || action !== null}
+            onClick={() => void refreshSpaces()}
+          >
+            <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
+          </ActionIcon>
+        </Group>
+        {loading && <Loader size="sm" aria-label={t('discoveringSpaces')} />}
+        {!loading && !error && choices.length === 0 && (
+          <Text size="sm" c="dimmed">
+            {t('noAvailableSpaces')}
+          </Text>
+        )}
+        <div className={classes.spaceChoices}>
+          {choices.map(({ space, available }) => (
+            <Checkbox
+              key={space.id}
+              label={formatStorageLabel(space.name, t)}
+              description={available ? undefined : t('spaceUnavailable')}
+              checked={selected.has(space.id)}
+              disabled={loading || action !== null}
+              onChange={(event) => toggle(space.id, event.currentTarget.checked)}
+            />
+          ))}
+        </div>
+      </Stack>
+    </AppDialogContent>
   );
 }

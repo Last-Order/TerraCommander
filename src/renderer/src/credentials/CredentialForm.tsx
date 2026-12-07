@@ -1,7 +1,6 @@
 import {
   Button,
   Checkbox,
-  Group,
   NumberInput,
   PasswordInput,
   Stack,
@@ -11,8 +10,9 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { Upload } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialogContent } from '@renderer/components/AppDialog';
 import type {
   CredentialAttributes,
   CredentialFieldDescriptor,
@@ -33,6 +33,7 @@ const credentialFormNotification = 'credential-form-notification';
 interface CredentialFormProps {
   descriptor: CredentialTypeDescriptor;
   editing?: CredentialProfileSummary | undefined;
+  lead?: ReactNode | undefined;
   submitLabel?: string | undefined;
   cancelLabel?: string | undefined;
   onBack?: (() => void) | undefined;
@@ -62,6 +63,7 @@ function initialAttributes(
 export function CredentialForm({
   descriptor,
   editing,
+  lead,
   submitLabel,
   cancelLabel,
   onBack,
@@ -299,8 +301,29 @@ export function CredentialForm({
   }
 
   return (
-    <form onSubmit={(event) => void handleSubmit(event)}>
-      <Stack gap="md">
+    <AppDialogContent
+      onSubmit={(event) => void handleSubmit(event)}
+      footer={
+        <>
+          {onBack && (
+            <Button variant="subtle" color="gray" disabled={submitting} onClick={onBack}>
+              {t('common:back')}
+            </Button>
+          )}
+          {onCancel && (
+            <Button variant="default" disabled={submitting} onClick={onCancel}>
+              {cancelLabel ?? t('common:cancel')}
+            </Button>
+          )}
+          <Button type="submit" loading={submitting}>
+            {submitLabel ?? (editing ? t('common:save') : t('common:create'))}
+          </Button>
+        </>
+      }
+    >
+      <Stack gap="sm">
+        {lead}
+
         {descriptor.supportsJsonImport && !inUse && (
           <div className={classes.importRow}>
             <Text size="xs" c="dimmed">
@@ -346,23 +369,7 @@ export function CredentialForm({
             </Text>
           </div>
         )}
-
-        <Group justify="flex-end" mt="xs">
-          {onBack && (
-            <Button variant="subtle" color="gray" disabled={submitting} onClick={onBack}>
-              {t('common:back')}
-            </Button>
-          )}
-          {onCancel && (
-            <Button variant="default" disabled={submitting} onClick={onCancel}>
-              {cancelLabel ?? t('common:cancel')}
-            </Button>
-          )}
-          <Button type="submit" loading={submitting}>
-            {submitLabel ?? (editing ? t('common:save') : t('common:create'))}
-          </Button>
-        </Group>
       </Stack>
-    </form>
+    </AppDialogContent>
   );
 }

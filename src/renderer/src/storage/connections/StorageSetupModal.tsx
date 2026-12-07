@@ -1,8 +1,9 @@
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSWRConfig } from 'swr';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { CREDENTIALS_LIST_KEY } from '@renderer/credentials/credential-labels';
 import {
   BUILT_IN_CREDENTIAL_CHOICE,
@@ -35,7 +36,6 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
     intent.kind === 'reauthorize' ? intent.connection.provider : null,
   );
   const [selectedCredentialId, setSelectedCredentialId] = useState<string | null>(null);
-  const [creatingCredential, setCreatingCredential] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancelRequested = useRef(false);
@@ -76,7 +76,6 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
       return;
     }
     setSelectedCredentialId(null);
-    setCreatingCredential(false);
     setSelectedProvider(option.id);
   }
 
@@ -107,13 +106,46 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
     }
   }
 
+  if (existing) {
+    return (
+      <AppDialog
+        opened
+        variant="compact"
+        onClose={dismiss}
+        title={t('reauthorizeGoogleDrive')}
+        closeOnClickOutside={!busy && !authorizing}
+        closeOnEscape={!busy}
+      >
+        <AppDialogContent
+          footer={
+            <>
+              <Button variant="default" onClick={dismiss}>
+                {authorizing ? t('cancelAuthorization') : t('common:cancel')}
+              </Button>
+              <Button loading={authorizing} onClick={() => void authorize()}>
+                {t('reauthorize')}
+              </Button>
+            </>
+          }
+        >
+          <Stack gap="sm">
+            <Text size="sm">
+              {t('reauthorizeConfirmation', { name: formatStorageLabel(existing.name, t) })}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {t('reauthorizeInBrowser', { name: formatStorageLabel(existing.name, t) })}
+            </Text>
+          </Stack>
+        </AppDialogContent>
+      </AppDialog>
+    );
+  }
+
   let title: string = t('add');
   if (connection) title = t('manageSpaces');
-  else if (existing) title = t('reauthorizeGoogleDrive');
   else if (selectedProvider) title = t('addGoogleDrive');
 
   let content: ReactNode;
-  let choosingType = false;
   if (connection) {
     content = (
       <SpacePicker
@@ -129,36 +161,18 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
     );
   } else if (selectedProvider) {
     content = (
-      <Stack gap="md">
-        {existing ? (
+      <CredentialPicker
+        provider={selectedProvider}
+        selectedId={selectedCredentialId}
+        disabled={authorizing}
+        hint={
+          <Text size="sm" c="dimmed">
+            {t('authorizeHint')}
+          </Text>
+        }
+        footer={
           <>
-            <Text size="sm">
-              {t('reauthorizeConfirmation', { name: formatStorageLabel(existing.name, t) })}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('reauthorizeInBrowser', { name: formatStorageLabel(existing.name, t) })}
-            </Text>
-          </>
-        ) : (
-          <>
-            <CredentialPicker
-              provider={selectedProvider}
-              selectedId={selectedCredentialId}
-              disabled={authorizing}
-              onSelect={setSelectedCredentialId}
-              onBack={() => setSelectedProvider(null)}
-              onCreatingChange={setCreatingCredential}
-            />
-            {!creatingCredential && (
-              <Text size="sm" c="dimmed">
-                {t('authorizeHint')}
-              </Text>
-            )}
-          </>
-        )}
-        {!creatingCredential && (
-          <Group justify="flex-end">
-            {!existing && !authorizing && (
+            {!authorizing && (
               <Button variant="subtle" color="gray" onClick={() => setSelectedProvider(null)}>
                 {t('common:back')}
               </Button>
@@ -168,32 +182,42 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
             </Button>
             <Button
               loading={authorizing}
-              disabled={!existing && !selectedCredentialId}
+              disabled={!selectedCredentialId}
               onClick={() => void authorize()}
             >
-              {existing ? t('reauthorize') : t('authorizeInBrowser')}
+              {t('authorizeInBrowser')}
             </Button>
-          </Group>
-        )}
-      </Stack>
+          </>
+        }
+        onSelect={setSelectedCredentialId}
+        onBack={() => setSelectedProvider(null)}
+        onCancel={dismiss}
+      />
     );
   } else {
-    choosingType = true;
-    content = <StorageTypePicker disabled={busy} onSelect={(option) => void selectType(option)} />;
+    content = (
+      <AppDialogContent
+        footer={
+          <Button variant="default" disabled={busy} onClick={dismiss}>
+            {t('common:cancel')}
+          </Button>
+        }
+      >
+        <StorageTypePicker disabled={busy} onSelect={(option) => void selectType(option)} />
+      </AppDialogContent>
+    );
   }
 
   return (
-    <Modal
+    <AppDialog
       opened
+      variant={intent.kind === 'add' ? 'wizard' : 'panel'}
       onClose={dismiss}
       title={title}
-      size={choosingType ? 'lg' : 'md'}
-      closeButtonProps={{ 'aria-label': t('common:close') }}
-      centered
       closeOnClickOutside={!busy && !authorizing}
       closeOnEscape={!busy}
     >
       {content}
-    </Modal>
+    </AppDialog>
   );
 }

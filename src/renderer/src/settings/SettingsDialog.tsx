@@ -1,5 +1,4 @@
 import {
-  Modal,
   NativeSelect,
   Stack,
   Tabs,
@@ -10,6 +9,7 @@ import { notifications } from '@mantine/notifications';
 import { ArrowDownUp, KeyRound, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialog } from '@renderer/components/AppDialog';
 import { languagePreferences, type LanguagePreference } from '@shared/language';
 import { CredentialManagerSection } from '../credentials/CredentialManagerSection';
 import { resultOf } from '../storage/storage-client';
@@ -26,7 +26,7 @@ interface SettingsDialogProps {
 }
 
 export function SettingsDialog({ opened, onClose, initialPreference }: SettingsDialogProps) {
-  const { t, i18n } = useTranslation(['settings', 'common']);
+  const { t, i18n } = useTranslation('settings');
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const [preference, setPreference] = useState(initialPreference);
   const [saving, setSaving] = useState(false);
@@ -52,23 +52,7 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
   }
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={t('title')}
-      closeButtonProps={{ 'aria-label': t('common:close') }}
-      classNames={{
-        content: classes.content,
-        header: classes.header,
-        title: classes.title,
-        body: classes.body,
-      }}
-      size="50rem"
-      xOffset="clamp(1rem, 4vw, 3rem)"
-      yOffset="clamp(1rem, 4dvh, 3rem)"
-      padding={0}
-      centered
-    >
+    <AppDialog variant="workspace" opened={opened} onClose={onClose} title={t('title')}>
       <Tabs
         className={classes.layout}
         defaultValue="general"
@@ -142,6 +126,6 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
           <CredentialManagerSection />
         </Tabs.Panel>
       </Tabs>
-    </Modal>
+    </AppDialog>
   );
 }

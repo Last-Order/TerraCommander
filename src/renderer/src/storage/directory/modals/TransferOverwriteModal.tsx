@@ -1,5 +1,6 @@
-import { Button, getDefaultZIndex, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, getDefaultZIndex, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import classes from './TransferOverwriteModal.module.css';
 
 export function TransferOverwriteModal({
@@ -17,10 +18,9 @@ export function TransferOverwriteModal({
 }) {
   const { t } = useTranslation(['storage', 'common']);
   return (
-    <Modal
+    <AppDialog
       opened
-      centered
-      size="sm"
+      variant="compact"
       zIndex={getDefaultZIndex('modal') + 1}
       title={t('confirmDownloadOverwrite')}
       onClose={() => {
@@ -28,24 +28,29 @@ export function TransferOverwriteModal({
       }}
       closeOnClickOutside={!busy}
       closeOnEscape={!busy}
-      closeButtonProps={{ disabled: busy, 'aria-label': t('common:close') }}
+      closeButtonProps={{ disabled: busy }}
     >
-      <Stack>
-        <Text>{t(conflicts ? 'downloadItemsExist' : 'downloadFileExists')}</Text>
-        {conflicts && (
-          <Text size="sm" className={classes.conflicts}>
-            {conflicts.join('、')}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button data-autofocus variant="default" disabled={busy} onClick={onCancel}>
-            {t('common:cancel')}
-          </Button>
-          <Button color="red" loading={busy} onClick={onConfirm}>
-            {confirmLabel ?? t('overwriteAndDownload')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+      <AppDialogContent
+        footer={
+          <>
+            <Button data-autofocus variant="default" disabled={busy} onClick={onCancel}>
+              {t('common:cancel')}
+            </Button>
+            <Button color="red" loading={busy} onClick={onConfirm}>
+              {confirmLabel ?? t('overwriteAndDownload')}
+            </Button>
+          </>
+        }
+      >
+        <Stack gap="sm">
+          <Text size="sm">{t(conflicts ? 'downloadItemsExist' : 'downloadFileExists')}</Text>
+          {conflicts && (
+            <Text size="sm" c="dimmed" className={classes.conflicts}>
+              {conflicts.join('、')}
+            </Text>
+          )}
+        </Stack>
+      </AppDialogContent>
+    </AppDialog>
   );
 }

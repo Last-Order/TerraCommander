@@ -56,7 +56,7 @@ export const zhCN = {
     clearSecret: '清除已保存密钥',
     secretWillBeCleared: '保存后将清除已存储的密钥。',
     lockedFieldHint: '当前凭据正被已有连接使用，此字段已锁定。',
-    importJson: '导入 Google JSON…',
+    importJson: '从文件导入',
     importSuccess: '已从 JSON 文件导入客户端配置。',
     googleGuideTitle: '如何获取桌面端 OAuth 客户端',
     googleGuideSteps:

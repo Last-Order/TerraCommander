@@ -11,7 +11,7 @@ Implement features only when requested. Keep `README.md` empty unless explicitly
 Use [package.json](package.json) and [package-lock.json](package-lock.json) as the source of truth for dependencies and versions. Follow `engines` and `packageManager` for the development environment. Use npm; do not use pnpm or Yarn.
 
 - Use Electron, electron-vite, and strict TypeScript with ES Modules.
-- Build renderer UI with React and Mantine. Use CSS Modules (`*.module.css`) for component styles and lucide-react for icons. Theme customization belongs in [theme.ts](src/renderer/src/app/theme.ts).
+- Build renderer UI with React and Mantine. Use CSS Modules (`*.module.css`) for component styles and lucide-react for icons. Theme customization belongs in [theme.ts](src/renderer/src/app/theme.ts). Build all modal dialogs through [AppDialog](src/renderer/src/components/AppDialog.tsx) following [Dialog conventions](docs/dialog-conventions.md).
 - Use the existing validation, persistence, logging, state, and testing libraries when applicable. Installed dependencies do not imply that a feature should be implemented.
 - Use the repository's Oxlint and Oxfmt configuration for linting and formatting.
 
@@ -50,6 +50,7 @@ Each topic has one primary document; reference it rather than repeating its rule
 - [Google Drive accounts](docs/google-drive-accounts.md): Google-specific authorization and identity rules.
 - [Google Drive development](docs/google-drive-development.md): Client configuration and smoke-test procedures.
 - [Task queue](docs/task-queue.md): Session ownership, scheduling, conflicts, and UI integration.
+- [Dialog conventions](docs/dialog-conventions.md): Modal tiers, invariant wizard geometry, nesting hierarchy, and dialog layout ownership.
 
 Update the primary document only when a change affects a design decision, ownership boundary, long-term constraint, or documented development procedure. Adding or changing a feature or UI behavior does not by itself justify a documentation update. Keep temporary plans and historical delivery scope out of current architecture guidance.
 

@@ -1,9 +1,10 @@
-import { ActionIcon, Badge, Button, Group, Modal, Skeleton, Stack, Text } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import type { CredentialProfileSummary, CredentialTypeDescriptor } from '@shared/credentials';
 import type { StorageProvider } from '@shared/storage-browser';
 import { StorageTypePicker } from '../storage/connections/StorageTypePicker';
@@ -105,8 +106,6 @@ export function CredentialManagerSection() {
   } else if (editor?.mode === 'edit') {
     editorDescriptor = types?.find((item) => item.type === editor.profile.type);
   }
-
-  const isPickerModal = editor?.mode === 'choose-provider' || editor?.mode === 'choose-type';
 
   return (
     <Stack gap="md" className={classes.section}>
@@ -213,22 +212,43 @@ export function CredentialManagerSection() {
       )}
 
       {editor && types && (
-        <Modal
+        <AppDialog
           opened
+          variant={editor.mode === 'edit' ? 'panel' : 'wizard'}
           onClose={() => setEditor(null)}
           title={editor.mode === 'edit' ? t('editTitle') : t('add')}
-          size={isPickerModal ? 'lg' : 'md'}
-          centered
-          closeButtonProps={{ 'aria-label': t('common:close') }}
         >
           {editor.mode === 'choose-provider' && (
-            <StorageTypePicker
-              providers={credentialProviders}
-              onSelect={(option) => selectProvider(option.id)}
-            />
+            <AppDialogContent
+              footer={
+                <Button variant="default" onClick={() => setEditor(null)}>
+                  {t('common:cancel')}
+                </Button>
+              }
+            >
+              <StorageTypePicker
+                providers={credentialProviders}
+                onSelect={(option) => selectProvider(option.id)}
+              />
+            </AppDialogContent>
           )}
           {editor.mode === 'choose-type' && (
-            <Stack gap="md">
+            <AppDialogContent
+              footer={
+                <>
+                  <Button
+                    variant="subtle"
+                    color="gray"
+                    onClick={() => setEditor({ mode: 'choose-provider' })}
+                  >
+                    {t('common:back')}
+                  </Button>
+                  <Button variant="default" onClick={() => setEditor(null)}>
+                    {t('common:cancel')}
+                  </Button>
+                </>
+              }
+            >
               <CredentialTypePicker
                 types={editor.types}
                 onSelect={(descriptor) =>
@@ -240,12 +260,7 @@ export function CredentialManagerSection() {
                   })
                 }
               />
-              <Group justify="flex-end">
-                <Button variant="default" onClick={() => setEditor({ mode: 'choose-provider' })}>
-                  {t('common:back')}
-                </Button>
-              </Group>
-            </Stack>
+            </AppDialogContent>
           )}
           {(editor.mode === 'create' || editor.mode === 'edit') && editorDescriptor && (
             <CredentialForm
@@ -277,20 +292,32 @@ export function CredentialManagerSection() {
               }}
             />
           )}
-        </Modal>
+        </AppDialog>
       )}
 
       {deleting && (
-        <Modal
+        <AppDialog
           opened
+          variant="compact"
           onClose={() => {
             if (!busyDelete) setDeleting(null);
           }}
           title={t('deleteTitle')}
-          centered
-          closeButtonProps={{ 'aria-label': t('common:close') }}
         >
-          <Stack gap="md">
+          <AppDialogContent
+            footer={
+              <>
+                <Button variant="default" disabled={busyDelete} onClick={() => setDeleting(null)}>
+                  {deleting.usedBy.length > 0 ? t('common:close') : t('common:cancel')}
+                </Button>
+                {deleting.usedBy.length === 0 && (
+                  <Button color="red" loading={busyDelete} onClick={() => void confirmDelete()}>
+                    {t('common:delete')}
+                  </Button>
+                )}
+              </>
+            }
+          >
             {deleting.usedBy.length > 0 ? (
               <div>
                 <Text size="sm">{t('deleteInUse', { name: deleting.name })}</Text>
@@ -307,18 +334,8 @@ export function CredentialManagerSection() {
             ) : (
               <Text size="sm">{t('deleteConfirm', { name: deleting.name })}</Text>
             )}
-            <Group justify="flex-end">
-              <Button variant="default" disabled={busyDelete} onClick={() => setDeleting(null)}>
-                {deleting.usedBy.length > 0 ? t('common:close') : t('common:cancel')}
-              </Button>
-              {deleting.usedBy.length === 0 && (
-                <Button color="red" loading={busyDelete} onClick={() => void confirmDelete()}>
-                  {t('common:delete')}
-                </Button>
-              )}
-            </Group>
-          </Stack>
-        </Modal>
+          </AppDialogContent>
+        </AppDialog>
       )}
     </Stack>
   );

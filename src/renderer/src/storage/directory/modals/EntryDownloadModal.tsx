@@ -1,7 +1,8 @@
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { DownloadDirectoryInput } from '@renderer/downloads/DownloadDirectoryInput';
 import { useSetting } from '@renderer/settings/useSetting';
 import { errorKey, type StorageErrorKey } from '@renderer/storage/storage-client';
@@ -158,9 +159,9 @@ export function EntryDownloadModal({
   const blocked = busy || pendingConflict !== null;
   return (
     <>
-      <Modal
+      <AppDialog
         opened
-        centered
+        variant="panel"
         title={t('downloadEntry')}
         onClose={() => {
           if (!blocked) onClose();
@@ -170,15 +171,25 @@ export function EntryDownloadModal({
         trapFocus={pendingConflict === null}
         returnFocus={pendingConflict === null}
         inert={pendingConflict !== null}
-        closeButtonProps={{ disabled: blocked, 'aria-label': t('common:close') }}
+        closeButtonProps={{ disabled: blocked }}
       >
-        <form
+        <AppDialogContent
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
+          footer={
+            <>
+              <Button variant="default" disabled={blocked} onClick={onClose}>
+                {t('common:cancel')}
+              </Button>
+              <Button type="submit" loading={busy} disabled={blocked || !directory}>
+                {t('startDownload')}
+              </Button>
+            </>
+          }
         >
-          <Stack>
+          <Stack gap="sm">
             {!singleFile && (
               <Text size="sm">
                 {t('downloadSelection', {
@@ -197,17 +208,9 @@ export function EntryDownloadModal({
                 setDirectoryInvalid(false);
               }}
             />
-            <Group justify="flex-end">
-              <Button variant="default" disabled={blocked} onClick={onClose}>
-                {t('common:cancel')}
-              </Button>
-              <Button type="submit" loading={busy} disabled={blocked || !directory}>
-                {t('startDownload')}
-              </Button>
-            </Group>
           </Stack>
-        </form>
-      </Modal>
+        </AppDialogContent>
+      </AppDialog>
       {pendingConflict && (
         <TransferOverwriteModal
           busy={busy}

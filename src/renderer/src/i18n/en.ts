@@ -61,7 +61,7 @@ export const en = {
     clearSecret: 'Clear saved secret',
     secretWillBeCleared: 'Saved secret will be cleared on save.',
     lockedFieldHint: 'Locked while in use by existing storage connections.',
-    importJson: 'Import Google JSON…',
+    importJson: 'Import from file',
     importSuccess: 'Imported client settings from JSON.',
     googleGuideTitle: 'How to get a Desktop OAuth client',
     googleGuideSteps:

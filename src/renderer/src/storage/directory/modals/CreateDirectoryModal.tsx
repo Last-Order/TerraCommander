@@ -1,6 +1,7 @@
-import { Button, Group, Modal, Stack, TextInput } from '@mantine/core';
+import { Button, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-context';
 import { useCurrentDirectory } from '../current-directory-context';
 
@@ -38,40 +39,34 @@ export function CreateDirectoryModal({ onClose }: CreateDirectoryModalProps) {
   };
 
   return (
-    <Modal
-      opened
-      centered
-      title={t('newFolder')}
-      onClose={onClose}
-      closeButtonProps={{ 'aria-label': t('common:close') }}
-    >
-      <form
+    <AppDialog opened variant="compact" title={t('newFolder')} onClose={onClose}>
+      <AppDialogContent
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
-      >
-        <Stack>
-          <TextInput
-            data-autofocus
-            label={t('folderName')}
-            value={name}
-            maxLength={32_768}
-            error={!valid && name.length > 0 ? t('invalidEntryName') : undefined}
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-            }}
-          />
-          <Group justify="flex-end">
+        footer={
+          <>
             <Button variant="default" onClick={onClose}>
               {t('common:cancel')}
             </Button>
             <Button type="submit" disabled={!valid}>
               {t('common:create')}
             </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
+          </>
+        }
+      >
+        <TextInput
+          data-autofocus
+          label={t('folderName')}
+          value={name}
+          maxLength={32_768}
+          error={!valid && name.length > 0 ? t('invalidEntryName') : undefined}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+          }}
+        />
+      </AppDialogContent>
+    </AppDialog>
   );
 }

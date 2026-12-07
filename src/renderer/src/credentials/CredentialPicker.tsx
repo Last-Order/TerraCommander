@@ -1,8 +1,9 @@
 import { Badge, Button, Skeleton, Stack, Text } from '@mantine/core';
 import { Check, Plus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
+import { AppDialogContent } from '@renderer/components/AppDialog';
 import type { CredentialProfileSummary, CredentialTypeDescriptor } from '@shared/credentials';
 import type { StorageProvider, StorageProviderSetupInfo } from '@shared/storage-browser';
 import { errorKey, resultOf } from '../storage/storage-client';
@@ -21,9 +22,11 @@ interface CredentialPickerProps {
   provider: StorageProvider;
   selectedId: string | null;
   disabled?: boolean;
+  hint?: ReactNode | undefined;
+  footer?: ReactNode | undefined;
   onSelect: (credentialId: string | null) => void;
   onBack?: (() => void) | undefined;
-  onCreatingChange?: (creating: boolean) => void;
+  onCancel?: (() => void) | undefined;
 }
 
 function primaryAttribute(profile: CredentialProfileSummary): string | undefined {
@@ -37,9 +40,11 @@ export function CredentialPicker({
   provider,
   selectedId,
   disabled = false,
+  hint,
+  footer,
   onSelect,
   onBack,
-  onCreatingChange,
+  onCancel,
 }: CredentialPickerProps) {
   const { t } = useTranslation(['credentials', 'common', 'errors']);
   const {
@@ -81,10 +86,6 @@ export function CredentialPicker({
   const showCreateForm = !loading && !error && (creating || !hasAnyChoice);
 
   useEffect(() => {
-    onCreatingChange?.(showCreateForm);
-  }, [showCreateForm, onCreatingChange]);
-
-  useEffect(() => {
     if (loading || error || showCreateForm) return;
     const validIds = new Set(compatibleProfiles.map((item) => item.id));
     if (hasBuiltIn) validIds.add(BUILT_IN_CREDENTIAL_CHOICE);
@@ -95,18 +96,22 @@ export function CredentialPicker({
 
   if (loading) {
     return (
-      <Stack gap="xs" aria-label={t('loading')}>
-        <Skeleton height="3rem" radius="md" />
-        <Skeleton height="3rem" radius="md" />
-      </Stack>
+      <AppDialogContent footer={footer}>
+        <Stack gap="xs" aria-label={t('loading')}>
+          <Skeleton height="3rem" radius="md" />
+          <Skeleton height="3rem" radius="md" />
+        </Stack>
+      </AppDialogContent>
     );
   }
 
   if (error) {
     return (
-      <Text size="sm" c="red" role="alert">
-        {t(`errors:${errorKey(error)}`)}
-      </Text>
+      <AppDialogContent footer={footer}>
+        <Text size="sm" c="red" role="alert">
+          {t(`errors:${errorKey(error)}`)}
+        </Text>
+      </AppDialogContent>
     );
   }
 
@@ -122,130 +127,141 @@ export function CredentialPicker({
 
     if (!activeDescriptor) {
       return (
-        <Stack gap="sm">
-          {!hasAnyChoice && (
-            <Text size="sm" c="dimmed">
-              {t('noCompatibleHint')}
-            </Text>
-          )}
-          <CredentialTypePicker
-            types={compatibleTypes}
-            onSelect={(descriptor) => setChosenCreateDescriptor(descriptor)}
-          />
-          {handleBack && (
-            <Button
-              variant="default"
-              size="compact-sm"
-              style={{ alignSelf: 'flex-end' }}
-              onClick={handleBack}
-            >
-              {t('common:back')}
-            </Button>
-          )}
-        </Stack>
+        <AppDialogContent
+          footer={
+            <>
+              {handleBack && (
+                <Button variant="subtle" color="gray" onClick={handleBack}>
+                  {t('common:back')}
+                </Button>
+              )}
+              {onCancel && (
+                <Button variant="default" onClick={onCancel}>
+                  {t('common:cancel')}
+                </Button>
+              )}
+            </>
+          }
+        >
+          <Stack gap="sm">
+            {!hasAnyChoice && (
+              <Text size="sm" c="dimmed">
+                {t('noCompatibleHint')}
+              </Text>
+            )}
+            <CredentialTypePicker
+              types={compatibleTypes}
+              onSelect={(descriptor) => setChosenCreateDescriptor(descriptor)}
+            />
+          </Stack>
+        </AppDialogContent>
       );
     }
 
     return (
-      <Stack gap="sm">
-        {!hasAnyChoice && (
-          <Text size="sm" c="dimmed">
-            {t('noCompatibleHint')}
-          </Text>
-        )}
-        <CredentialForm
-          descriptor={activeDescriptor}
-          submitLabel={t('common:save')}
-          cancelLabel={handleBack ? t('common:back') : undefined}
-          onBack={compatibleTypes.length > 1 ? () => setChosenCreateDescriptor(null) : undefined}
-          onCancel={handleBack}
-          onSaved={(created) => {
-            void mutateProfiles();
-            onSelect(created.id);
-            setChosenCreateDescriptor(null);
-            setCreating(false);
-          }}
-        />
-      </Stack>
+      <CredentialForm
+        descriptor={activeDescriptor}
+        lead={
+          !hasAnyChoice ? (
+            <Text size="sm" c="dimmed">
+              {t('noCompatibleHint')}
+            </Text>
+          ) : undefined
+        }
+        submitLabel={t('common:save')}
+        onBack={compatibleTypes.length > 1 ? () => setChosenCreateDescriptor(null) : handleBack}
+        onCancel={onCancel}
+        onSaved={(created) => {
+          void mutateProfiles();
+          onSelect(created.id);
+          setChosenCreateDescriptor(null);
+          setCreating(false);
+        }}
+      />
     );
   }
 
   return (
-    <Stack gap="xs">
-      <div className={classes.headerRow}>
-        <Text size="sm" fw={500}>
-          {t('selectPrompt')}
-        </Text>
-        <Button
-          size="compact-xs"
-          variant="subtle"
-          leftSection={<Plus size={14} strokeWidth={1.75} aria-hidden="true" />}
-          disabled={disabled}
-          onClick={() => setCreating(true)}
-        >
-          {t('addNew')}
-        </Button>
-      </div>
-      <ul className={classes.list} aria-label={t('selectPrompt')}>
-        {compatibleProfiles.map((profile) => {
-          const isSelected = selectedId === profile.id;
-          const detail = primaryAttribute(profile);
-          return (
-            <li key={profile.id}>
-              <button
-                type="button"
-                aria-pressed={isSelected}
-                data-selected={isSelected ? 'true' : 'false'}
-                className={classes.option}
-                disabled={disabled}
-                onClick={() => onSelect(profile.id)}
-              >
-                <span className={classes.optionText}>
-                  <Text size="sm" fw={500}>
-                    {profile.name}
-                  </Text>
-                  <Text size="xs" c="dimmed" className={classes.detail} title={detail}>
-                    {detail ?? credentialTypeLabel(profile.type, t)}
-                  </Text>
-                </span>
-                {isSelected && <Check size={16} strokeWidth={2} aria-hidden="true" />}
-              </button>
-            </li>
-          );
-        })}
-        {hasBuiltIn && setupInfo?.builtInClientDisplayId && (
-          <li>
-            <button
-              type="button"
-              aria-pressed={selectedId === BUILT_IN_CREDENTIAL_CHOICE}
-              data-selected={selectedId === BUILT_IN_CREDENTIAL_CHOICE ? 'true' : 'false'}
-              className={classes.option}
+    <AppDialogContent footer={footer}>
+      <Stack gap="md">
+        <Stack gap="xs">
+          <div className={classes.headerRow}>
+            <Text size="sm" fw={500}>
+              {t('selectPrompt')}
+            </Text>
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              leftSection={<Plus size={14} strokeWidth={1.75} aria-hidden="true" />}
               disabled={disabled}
-              onClick={() => onSelect(BUILT_IN_CREDENTIAL_CHOICE)}
+              onClick={() => setCreating(true)}
             >
-              <span className={classes.optionText}>
-                <Text size="sm" fw={500}>
-                  {t('builtInClient')}{' '}
-                  <Badge size="xs" variant="light" ml={4}>
-                    {t('builtInClientHint')}
-                  </Badge>
-                </Text>
-                <Text
-                  size="xs"
-                  c="dimmed"
-                  className={classes.detail}
-                  title={setupInfo.builtInClientDisplayId}
+              {t('addNew')}
+            </Button>
+          </div>
+          <ul className={classes.list} aria-label={t('selectPrompt')}>
+            {compatibleProfiles.map((profile) => {
+              const isSelected = selectedId === profile.id;
+              const detail = primaryAttribute(profile);
+              return (
+                <li key={profile.id}>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    data-selected={isSelected ? 'true' : 'false'}
+                    className={classes.option}
+                    disabled={disabled}
+                    onClick={() => onSelect(profile.id)}
+                  >
+                    <span className={classes.optionText}>
+                      <Text size="sm" fw={500}>
+                        {profile.name}
+                      </Text>
+                      <Text size="xs" c="dimmed" className={classes.detail} title={detail}>
+                        {detail ?? credentialTypeLabel(profile.type, t)}
+                      </Text>
+                    </span>
+                    {isSelected && <Check size={16} strokeWidth={2} aria-hidden="true" />}
+                  </button>
+                </li>
+              );
+            })}
+            {hasBuiltIn && setupInfo?.builtInClientDisplayId && (
+              <li>
+                <button
+                  type="button"
+                  aria-pressed={selectedId === BUILT_IN_CREDENTIAL_CHOICE}
+                  data-selected={selectedId === BUILT_IN_CREDENTIAL_CHOICE ? 'true' : 'false'}
+                  className={classes.option}
+                  disabled={disabled}
+                  onClick={() => onSelect(BUILT_IN_CREDENTIAL_CHOICE)}
                 >
-                  {setupInfo.builtInClientDisplayId}
-                </Text>
-              </span>
-              {selectedId === BUILT_IN_CREDENTIAL_CHOICE && (
-                <Check size={16} strokeWidth={2} aria-hidden="true" />
-              )}
-            </button>
-          </li>
-        )}
-      </ul>
-    </Stack>
+                  <span className={classes.optionText}>
+                    <Text size="sm" fw={500}>
+                      {t('builtInClient')}{' '}
+                      <Badge size="xs" variant="light" ml={4}>
+                        {t('builtInClientHint')}
+                      </Badge>
+                    </Text>
+                    <Text
+                      size="xs"
+                      c="dimmed"
+                      className={classes.detail}
+                      title={setupInfo.builtInClientDisplayId}
+                    >
+                      {setupInfo.builtInClientDisplayId}
+                    </Text>
+                  </span>
+                  {selectedId === BUILT_IN_CREDENTIAL_CHOICE && (
+                    <Check size={16} strokeWidth={2} aria-hidden="true" />
+                  )}
+                </button>
+              </li>
+            )}
+          </ul>
+        </Stack>
+        {hint}
+      </Stack>
+    </AppDialogContent>
   );
 }

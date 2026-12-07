@@ -1,8 +1,9 @@
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import type { Space } from '@shared/storage';
 import type { StorageConnectionSummary } from '@shared/storage-browser';
 import type { TaskMessage } from '@shared/tasks';
@@ -174,39 +175,41 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
             />
           )}
           {removingConnection && (
-            <Modal
+            <AppDialog
               opened
+              variant="compact"
               onClose={() => {
                 if (!removingBusy) setRemovingConnection(null);
               }}
               title={t('storage:removeConnectionTitle')}
-              centered
-              closeButtonProps={{ 'aria-label': t('common:close') }}
             >
-              <Stack gap="md">
+              <AppDialogContent
+                footer={
+                  <>
+                    <Button
+                      variant="default"
+                      disabled={removingBusy}
+                      onClick={() => setRemovingConnection(null)}
+                    >
+                      {t('common:cancel')}
+                    </Button>
+                    <Button
+                      color="red"
+                      loading={removingBusy}
+                      onClick={() => void confirmRemoveConnection()}
+                    >
+                      {t('storage:removeConnection')}
+                    </Button>
+                  </>
+                }
+              >
                 <Text size="sm">
                   {t('storage:removeConnectionConfirmation', {
                     name: formatStorageLabel(removingConnection.name, tStorage),
                   })}
                 </Text>
-                <Group justify="flex-end">
-                  <Button
-                    variant="default"
-                    disabled={removingBusy}
-                    onClick={() => setRemovingConnection(null)}
-                  >
-                    {t('common:cancel')}
-                  </Button>
-                  <Button
-                    color="red"
-                    loading={removingBusy}
-                    onClick={() => void confirmRemoveConnection()}
-                  >
-                    {t('storage:removeConnection')}
-                  </Button>
-                </Group>
-              </Stack>
-            </Modal>
+              </AppDialogContent>
+            </AppDialog>
           )}
         </div>
       </StorageTaskQueueContext.Provider>

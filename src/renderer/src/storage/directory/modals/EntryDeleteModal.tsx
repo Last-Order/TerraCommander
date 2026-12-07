@@ -1,6 +1,7 @@
-import { Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Text } from '@mantine/core';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { useStorageTaskQueue } from '@renderer/storage/tasks/storage-task-queue-context';
 import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
@@ -44,29 +45,28 @@ export function EntryDeleteModal({ entries, onClose }: EntryDeleteProps) {
       : t('deleteEntriesConfirmation', { count: entries.length });
 
   return (
-    <Modal
-      opened
-      centered
-      title={t('deleteEntry')}
-      onClose={onClose}
-      closeButtonProps={{ 'aria-label': t('common:close') }}
-    >
-      <Stack>
-        <Text className={classes.confirmation}>{confirmation}</Text>
-        <Group justify="flex-end">
-          <Button data-autofocus variant="default" onClick={onClose}>
-            {t('common:cancel')}
-          </Button>
-          <Button
-            color="red"
-            onClick={() => {
-              void deleteEntries();
-            }}
-          >
-            {t('deleteEntry')}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+    <AppDialog opened variant="compact" title={t('deleteEntry')} onClose={onClose}>
+      <AppDialogContent
+        footer={
+          <>
+            <Button data-autofocus variant="default" onClick={onClose}>
+              {t('common:cancel')}
+            </Button>
+            <Button
+              color="red"
+              onClick={() => {
+                void deleteEntries();
+              }}
+            >
+              {t('deleteEntry')}
+            </Button>
+          </>
+        }
+      >
+        <Text size="sm" className={classes.confirmation}>
+          {confirmation}
+        </Text>
+      </AppDialogContent>
+    </AppDialog>
   );
 }
