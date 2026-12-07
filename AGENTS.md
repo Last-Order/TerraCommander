@@ -12,6 +12,7 @@ Use [package.json](package.json) and [package-lock.json](package-lock.json) as t
 
 - Use Electron, electron-vite, and strict TypeScript with ES Modules.
 - Build renderer UI with React and Mantine. Use CSS Modules (`*.module.css`) for component styles and lucide-react for icons. Theme customization belongs in [theme.ts](src/renderer/src/app/theme.ts). Build all modal dialogs through [AppDialog](src/renderer/src/components/AppDialog.tsx) following [Dialog conventions](docs/dialog-conventions.md).
+- Text selection is disabled globally in [global.css](src/renderer/src/styles/global.css) except for editable controls. When adding UI that displays text users may need to select or copy (such as paths, identifiers, version info, or error details), explicitly opt in with `user-select: text` in the component's CSS Module, and do not add redundant `user-select: none` rules elsewhere.
 - Use the existing validation, persistence, logging, state, and testing libraries when applicable. Installed dependencies do not imply that a feature should be implemented.
 - Use the repository's Oxlint and Oxfmt configuration for linting and formatting.
 
