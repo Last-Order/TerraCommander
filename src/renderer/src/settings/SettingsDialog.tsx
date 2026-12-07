@@ -107,6 +107,7 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
                 { value: 'system', label: t('followSystem') },
                 { value: 'zh-CN', label: '简体中文' },
                 { value: 'en', label: 'English' },
+                { value: 'ja', label: '日本語' },
               ]}
             />
             <NativeSelect

@@ -41,11 +41,54 @@ const chineseLabels = new Map(
   }),
 );
 
-function localizeMenu(menu: Menu): void {
+const japaneseLabels = new Map(
+  Object.entries({
+    filemenu: 'ファイル(&F)',
+    editmenu: '編集(&E)',
+    viewmenu: '表示(&V)',
+    windowmenu: 'ウィンドウ(&W)',
+    help: 'ヘルプ(&H)',
+    about: 'TerraCommander について',
+    services: 'サービス',
+    hide: 'TerraCommander を隠す',
+    hideothers: 'ほかを隠す',
+    unhide: 'すべてを表示',
+    quit: '終了',
+    undo: '元に戻す',
+    redo: 'やり直す',
+    cut: '切り取り',
+    copy: 'コピー',
+    paste: '貼り付け',
+    pasteandmatchstyle: 'ペーストしてスタイルを合わせる',
+    delete: '削除',
+    selectall: 'すべて選択',
+    startspeaking: '読み上げを開始',
+    stopspeaking: '読み上げを停止',
+    reload: '再読み込み',
+    forcereload: '強制的に再読み込み',
+    toggledevtools: '開発者ツールを切り替え',
+    resetzoom: '実際のサイズ',
+    zoomin: '拡大',
+    zoomout: '縮小',
+    togglefullscreen: '全画面表示を切り替え',
+    minimize: '最小化',
+    zoom: 'ズーム',
+    close: '閉じる',
+    front: 'すべてを手前に移動',
+    window: 'ウィンドウ',
+  }),
+);
+
+const localizedMenuLabels: Partial<Record<AppLanguage, ReadonlyMap<string, string>>> = {
+  'zh-CN': chineseLabels,
+  ja: japaneseLabels,
+};
+
+function localizeMenu(menu: Menu, labels: ReadonlyMap<string, string>): void {
   for (const item of menu.items) {
-    const label = chineseLabels.get(item.role?.toLowerCase() ?? '');
+    const label = labels.get(item.role?.toLowerCase() ?? '');
     if (label) item.label = label;
-    if (item.submenu) localizeMenu(item.submenu);
+    if (item.submenu) localizeMenu(item.submenu, labels);
   }
 }
 
@@ -71,6 +114,7 @@ export function setApplicationMenu(language: AppLanguage): void {
   ];
   if (process.platform === 'darwin') template.unshift({ role: 'appMenu' });
   const menu = Menu.buildFromTemplate(template);
-  if (language === 'zh-CN') localizeMenu(menu);
+  const labels = localizedMenuLabels[language];
+  if (labels) localizeMenu(menu, labels);
   Menu.setApplicationMenu(menu);
 }

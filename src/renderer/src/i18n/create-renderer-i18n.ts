@@ -2,6 +2,7 @@ import { createInstance, type i18n } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { appLanguages, fallbackLanguage, type AppLanguage } from '@shared/language';
 import { en } from './en';
+import { ja } from './ja';
 import { zhCN } from './zh-CN';
 
 export const rendererNamespaces = [
@@ -29,7 +30,10 @@ export async function createRendererI18n(language: AppLanguage): Promise<i18n> {
     supportedLngs: appLanguages,
     ns: [...rendererNamespaces],
     defaultNS: 'common',
-    resources: { en, 'zh-CN': zhCN },
+    resources: { en, 'zh-CN': zhCN, ja } satisfies Record<
+      AppLanguage,
+      { [Namespace in keyof typeof en]: Record<keyof (typeof en)[Namespace], string> }
+    >,
     interpolation: { escapeValue: false },
   });
   return instance;

@@ -289,12 +289,162 @@
       'terms.s8ContactBefore': '如对本服务条款有任何疑问，请通过 ',
       'terms.s8ContactAfter': ' 提交反馈。',
     },
+    ja: {
+      'meta.homeTitle':
+        'TerraCommander — ローカルとクラウドを統合するデスクトップファイルマネージャー',
+      'meta.homeDesc':
+        'TerraCommander は、ローカルストレージと Google Drive を直接・ローカルファーストで転送・管理できるオープンソースのデスクトップファイルマネージャーです。',
+      'meta.privacyTitle': 'プライバシーポリシー — TerraCommander',
+      'meta.privacyDesc':
+        'オープンソースのローカルファースト・デスクトップファイルマネージャー TerraCommander のプライバシーポリシーです。',
+      'meta.termsTitle': '利用規約 — TerraCommander',
+      'meta.termsDesc':
+        'オープンソースのローカルファースト・デスクトップファイルマネージャー TerraCommander の利用規約です。',
+      'nav.privacy': 'プライバシー',
+      'nav.terms': '利用規約',
+      'home.heroTitle': 'ローカルもクラウドも、ひとつの静かなワークスペースで。',
+      'home.heroSubtitle':
+        'ローカルドライブと Google Drive のためのオープンソース・デスクトップファイルマネージャー。直接転送、ローカル暗号化、クラウド中継サーバーなし。',
+      'home.downloadCta': 'リリースをダウンロード',
+      'home.sourceCta': 'GitHub で見る',
+      'home.heroMeta': 'Windows デスクトップ · オープンソース · ローカルファースト',
+      'mock.local': 'ローカル',
+      'mock.thisPc': 'この PC',
+      'mock.cloud': 'Google Drive',
+      'mock.myDrive': 'マイドライブ',
+      'mock.sharedDrives': '共有ドライブ',
+      'mock.projects': 'プロジェクト',
+      'mock.transferring': '2 件転送中',
+      'mock.colName': '名前',
+      'mock.colModified': '更新日時',
+      'mock.colSize': 'サイズ',
+      'mock.folderDesign': 'デザイン素材',
+      'mock.folderBackups': 'リリースアーカイブ',
+      'mock.dateToday': '今日 14:20',
+      'mock.dateYesterday': '昨日 19:05',
+      'mock.dateEarlier': '11月28日 10:12',
+      'home.featuresLabel': '主な特長',
+      'home.feat1Title': 'ローカルとクラウドをシームレスに閲覧',
+      'home.feat1Body':
+        'ローカルディスクと複数の Google Drive アカウント（マイドライブおよび共有ドライブ）を、統一されたデスクトップ画面から操作できます。',
+      'home.feat2Title': '管理されたバックグラウンド転送',
+      'home.feat2Body':
+        '同時転送数の設定、一時停止・再開、競合保護を備えたキューで、場所をまたいだアップロード・ダウンロード・コピー・移動を行えます。',
+      'home.feat3Title': '直接接続・ローカルファーストのプライバシー',
+      'home.feat3Body':
+        'TerraCommander のサーバーやテレメトリは一切ありません。OAuth 認証情報は OS の機能で暗号化され、ファイルはデバイスとプロバイダー間で直接転送されます。',
+      'home.feat4Title': '軽快なフォルダ操作ワークフロー',
+      'home.feat4Body':
+        '大文字・小文字の区別や正規表現に対応したフォルダ内検索、ドラッグ＆ドロップでのアップロード、一括選択、自動ライト／ダークテーマに対応しています。',
+      'home.privacyBandTitle': 'あなたのデータは、あなたのマシンにとどまります。',
+      'home.privacyBandBody':
+        'TerraCommander は完全にデスクトップ上で動作し、Google API Services Limited Use（限定的な使用）要件に準拠しています。アカウントと認証情報の取り扱いをご確認ください。',
+      'home.privacyBandLink': 'プライバシーポリシーを読む',
+      'footer.home': 'ホーム',
+      'footer.privacy': 'プライバシーポリシー',
+      'footer.terms': '利用規約',
+      'footer.releases': 'リリース',
+      'privacy.backHome': 'ホームに戻る',
+      'privacy.title': 'プライバシーポリシー',
+      'privacy.updated': '最終更新日：2026年12月1日',
+      'privacy.summary':
+        'TerraCommander はローカルファーストのオープンソース・デスクトップアプリケーションです。開発者はバックエンドサーバーを運営せず、分析データやテレメトリを収集しません。ファイル、アカウント情報、OAuth 認証情報を開発者や第三者へ送信することは一切ありません。',
+      'privacy.s1Title': '1. 概要とローカルファースト設計',
+      'privacy.s1Body1':
+        'TerraCommander は完全にユーザーのローカルコンピューター上で動作します。利用にあたり TerraCommander アカウントを作成する必要はなく、トラッキング SDK、広告ライブラリ、利用状況テレメトリは一切含まれていません。',
+      'privacy.s1Body2':
+        'Google Drive などのクラウドストレージアカウントを接続すると、TerraCommander はユーザーのデバイスとストレージプロバイダーの公式 API 間で直接通信します。',
+      'privacy.s2Title': '2. Google API を通じてアクセスする情報',
+      'privacy.s2Intro':
+        'Google Drive アカウントを接続する場合、TerraCommander はシステムブラウザを開いて Google OAuth 2.0（PKCE 対応）で認証を行い、デスクトップファイルマネージャーとして動作するために必要な最小限のスコープのみを要求します：',
+      'privacy.s2ScopeIdentity':
+        'アカウントの本人確認、接続された複数の Google アカウントの識別、およびローカル画面でのアカウント名とメールアドレスの表示に使用します。',
+      'privacy.s2ScopeDrive':
+        'マイドライブおよび共有ドライブにおける、フォルダ一覧の取得、ファイルメタデータの表示、アップロード、ダウンロード、フォルダ作成、名前変更、コピー、移動、削除など、ユーザーが明示的に実行したファイル管理操作のみに使用します。',
+      'privacy.s2Outro':
+        'TerraCommander は、ユーザーがアプリ内で明示的に操作を開始した場合にのみファイルを読み取りまたは変更します。',
+      'privacy.s3Title': '3. データの保存と保護方法',
+      'privacy.s3Item1':
+        'ローカル保存のみ：アプリの設定、保存済みのストレージの場所、接続されたアカウントのメタデータは、すべてローカルのアプリケーションデータディレクトリにのみ保存されます。',
+      'privacy.s3Item2':
+        '認証情報の暗号化：OAuth リフレッシュトークンは、ディスクに保存される前に OS ネイティブの認証情報暗号化機能（Electron safeStorage）で暗号化されます。',
+      'privacy.s3Item3':
+        'メモリ内のみのトークン：有効期間の短い OAuth アクセストークン、ID トークン、認可コード、PKCE ベリファイアはメモリ内にのみ保持され、ディスクには書き込まれません。',
+      'privacy.s3Item4':
+        'サーバー送信なし：TerraCommander は、Google Drive のファイル、フォルダ一覧、アカウント詳細、トークンを開発者管理のサーバーまたは第三者のサーバーへ送信しません。',
+      'privacy.s4Title': '4. Google API サービス ユーザーデータポリシー',
+      'privacy.s4CalloutBefore':
+        'TerraCommander による Google API から受け取った情報の使用および他のアプリへの転送は、',
+      'privacy.s4PolicyLink':
+        'Google API サービス ユーザーデータポリシー（Google API Services User Data Policy）',
+      'privacy.s4CalloutAfter': '（限定的な使用（Limited Use）要件を含む）に準拠します。',
+      'privacy.s4Body':
+        'TerraCommander は Google ユーザーデータを販売せず、広告目的で使用せず、また Google Workspace や Google Drive のデータを汎用的な人工知能または機械学習モデルの開発、改善、学習に使用しません。',
+      'privacy.s5Title': '5. データの保持、削除、およびアクセス権の取り消し',
+      'privacy.s5Body1':
+        'すべてのアプリケーションデータはユーザーのデバイス上に保存されるため、常にユーザー自身が完全に管理できます：',
+      'privacy.s5Item1':
+        'TerraCommander 内でアカウントを削除すると、進行中のリクエストが即座にキャンセルされ、ローカルに保存されたメタデータおよび暗号化された認証情報がコンピューターから削除されます。',
+      'privacy.s5Item2Before': 'いつでも ',
+      'privacy.s5GoogleLink': 'Google アカウントのアクセス権限',
+      'privacy.s5Item2After':
+        ' ページから、TerraCommander による Google アカウントへのリモートアクセスを取り消すことができます。',
+      'privacy.s5Item3':
+        'アプリケーションをアンインストールし、ローカルのユーザーデータフォルダを削除することで、残りのすべての設定とローカル状態を完全に消去できます。',
+      'privacy.s6Title': '6. 変更およびお問い合わせ',
+      'privacy.s6Body1':
+        '将来本プライバシーポリシーが変更される場合、改訂版は更新日とともにこのページに公開され、公開ソースリポジトリにも反映されます。',
+      'privacy.s6ContactBefore': 'プライバシーに関するご質問やセキュリティ報告は、',
+      'privacy.s6ContactAfter': ' に Issue を作成してお知らせください。',
+      'terms.backHome': 'ホームに戻る',
+      'terms.title': '利用規約',
+      'terms.updated': '最終更新日：2026年12月2日',
+      'terms.summary':
+        'TerraCommander は、ご自身のデバイスからローカルファイルおよび接続したクラウドストレージアカウントを直接管理するために「現状有姿」で提供されるオープンソースのデスクトップソフトウェアです。',
+      'terms.s1Title': '1. 規約への同意',
+      'terms.s1Body':
+        'TerraCommander をダウンロード、インストール、または使用することにより、本利用規約に拘束されることに同意したものとみなされます。本規約に同意しない場合は、本ソフトウェアを使用しないでください。',
+      'terms.s2Title': '2. ソフトウェアの範囲',
+      'terms.s2Body1':
+        'TerraCommander はユーザーのコンピューター上で動作するローカルファーストのデスクトップファイルマネージャーであり、ローカルフォルダと Google Drive などの対応するサードパーティ製クラウドストレージサービスを並べて閲覧・管理できます。',
+      'terms.s2Body2':
+        'TerraCommander は、ホスト型クラウドストレージ、バックエンド同期サーバー、またはユーザーアカウントのホスティングを提供しません。',
+      'terms.s3Title': '3. サードパーティサービス',
+      'terms.s3Body1':
+        'Google Drive などの外部ストレージプロバイダーを接続する場合、当該サービスの利用はプロバイダー自身の利用規約、プライバシーポリシー、および API クォータの適用を受けます。',
+      'terms.s3Body2':
+        '開発者は、いかなるサードパーティサービスの可用性、仕様変更、レート制限、またはポリシーについても責任を負いません。',
+      'terms.s4Title': '4. ユーザーの責任',
+      'terms.s4Item1':
+        'TerraCommander を通じてアクセスするファイルおよびアカウント、ならびに関連するすべての適用法令の遵守については、ユーザーが単独で責任を負います。',
+      'terms.s4Item2':
+        '項目の上書き、移動、削除などのファイル操作は、ローカルストレージまたは接続されたクラウドドライブに直接反映されます。重要なデータについては独立したバックアップを維持してください。',
+      'terms.s4Item3':
+        '暗号化されたアカウント認証情報が保存されるローカルコンピューターおよび OS のユーザープロファイルへのアクセス保護は、ユーザーの責任となります。',
+      'terms.s5Title': '5. 保証の否認',
+      'terms.s5Body':
+        'TerraCommander は「現状有姿（AS IS）」および「提供可能な範囲（AS AVAILABLE）」で提供され、明示的、黙示的、法定を問わず、商品性、特定目的への適合性、権利非侵害、または中断のない動作に関する黙示的保証を含むいかなる保証も行いません。',
+      'terms.s6Title': '6. 責任の制限',
+      'terms.s6Body':
+        '適用法で許容される最大限の範囲において、TerraCommander の作成者および貢献者は、本ソフトウェアの使用または使用不能に起因または関連して生じた間接損害、付随的損害、特別損害、結果的損害、懲罰的損害、ならびにデータ、ファイル、収益または利益の損失について、一切の責任を負いません。',
+      'terms.s7Title': '7. プライバシー',
+      'terms.s7BodyBefore':
+        'TerraCommander がローカル設定および Google OAuth 認証情報をどのように取り扱うかの詳細は、',
+      'terms.s7PrivacyLink': 'プライバシーポリシー',
+      'terms.s7BodyAfter': 'をご参照ください。',
+      'terms.s8Title': '8. 規約の変更およびお問い合わせ',
+      'terms.s8Body1':
+        '本利用規約は随時更新される場合があります。更新後の規約は、改訂された更新日とともに本ページに公開された時点で効力を生じます。',
+      'terms.s8ContactBefore': '本規約に関するご質問がある場合は、',
+      'terms.s8ContactAfter': ' に Issue を作成してお知らせください。',
+    },
   };
 
   function normalizeLang(value) {
     if (!value) return null;
     const lower = String(value).toLowerCase();
     if (lower.startsWith('zh')) return 'zh-CN';
+    if (lower.startsWith('ja')) return 'ja';
     if (lower.startsWith('en')) return 'en';
     return null;
   }

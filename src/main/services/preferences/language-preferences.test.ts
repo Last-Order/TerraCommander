@@ -36,6 +36,12 @@ it('chooses the first supported system language and falls back to English', asyn
   mocks.systemLanguages = ['fr-FR', 'zh-Hans-CN', 'en-GB'];
   expect(new LanguagePreferences().get().language).toBe('zh-CN');
 
+  mocks.systemLanguages = ['fr-FR', 'ja-JP', 'en-US'];
+  expect(new LanguagePreferences().get().language).toBe('ja');
+
+  mocks.systemLanguages = ['ja'];
+  expect(new LanguagePreferences().get().language).toBe('ja');
+
   mocks.systemLanguages = ['zh-Hant-TW', 'invalid!', 'en-GB', 'zh-CN'];
   expect(new LanguagePreferences().get().language).toBe('en');
 

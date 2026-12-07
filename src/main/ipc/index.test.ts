@@ -106,7 +106,7 @@ function setup(localVolumes?: () => Promise<string[]>) {
   const deleteEntry = vi.spyOn(storage.operations, 'deleteEntry').mockResolvedValue(undefined);
   const setLanguage = vi.fn((preference: LanguagePreference) => ({
     preference,
-    language: preference === 'en' ? ('en' as const) : ('zh-CN' as const),
+    language: preference === 'system' ? ('zh-CN' as const) : preference,
   }));
   registerIpcHandlers(() => window, entryUrl, services, {
     get: () => defaultLanguageSettings,
@@ -532,6 +532,10 @@ it('uses BrowserResult contracts for app info, external links, and language hand
   expect(await setLang(event, 'en')).toEqual({
     ok: true,
     value: { preference: 'en', language: 'en' },
+  });
+  expect(await setLang(event, 'ja')).toEqual({
+    ok: true,
+    value: { preference: 'ja', language: 'ja' },
   });
 
   setLanguage.mockImplementationOnce(() => {

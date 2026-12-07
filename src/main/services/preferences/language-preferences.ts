@@ -23,6 +23,7 @@ function resolveAppLanguage(
       const { language, script } = new Intl.Locale(tag).maximize();
       if (language === 'en') return 'en';
       if (language === 'zh' && script === 'Hans') return 'zh-CN';
+      if (language === 'ja') return 'ja';
     } catch {
       // Skip malformed system language tags and try the next preference.
     }

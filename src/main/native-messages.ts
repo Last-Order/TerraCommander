@@ -21,4 +21,14 @@ export const nativeMessages: Record<AppLanguage, typeof en> = {
     callbackInvalid: '授权回调无效。',
     learnMore: '了解更多',
   },
+  ja: {
+    startupFailed:
+      'TerraCommander を起動できませんでした。アプリケーションログを確認してください。',
+    rendererFailed: 'TerraCommander を読み込めませんでした。アプリケーションを再起動してください。',
+    callbackReceived: '認証応答を受信しました。TerraCommander に戻ってください。',
+    callbackIncomplete: '認証が完了しませんでした。TerraCommander に戻ってください。',
+    callbackDuplicate: 'この認証応答はすでに受信しています。',
+    callbackInvalid: '無効な認証コールバックです。',
+    learnMore: '詳細を見る',
+  },
 };

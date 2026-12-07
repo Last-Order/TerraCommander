@@ -2,6 +2,8 @@
 
 ## Added
 
+- Added Japanese language support.
+
 ## Changed
 
 ## Fixed
