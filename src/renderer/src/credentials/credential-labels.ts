@@ -49,6 +49,5 @@ export function credentialFieldPlaceholder(
 ): string | undefined {
   if (field.secret && hasSavedSecret) return t('secretSavedPlaceholder');
   if (field.key === 'clientId') return t('fieldClientIdPlaceholder');
-  if (field.key === 'clientSecret') return t('fieldClientSecretPlaceholder');
   return undefined;
 }

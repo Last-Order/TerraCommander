@@ -1,19 +1,29 @@
-import { ActionIcon, Badge, Button, Group, Skeleton, Stack, Text } from '@mantine/core';
+import { ActionIcon, Button, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
-import type { CredentialProfileSummary, CredentialTypeDescriptor } from '@shared/credentials';
+import type {
+  CredentialProfileSummary,
+  CredentialType,
+  CredentialTypeDescriptor,
+} from '@shared/credentials';
 import type { StorageProvider } from '@shared/storage-browser';
-import { StorageTypePicker } from '../storage/connections/StorageTypePicker';
+import {
+  formatStorageTypeName,
+  storageProviderOption,
+  storageProviderOrder,
+  StorageTypePicker,
+} from '../storage/connections/StorageTypePicker';
 import { errorKey, resultOf } from '../storage/storage-client';
 import { formatStorageLabel } from '../storage/storage-labels';
 import {
   CREDENTIALS_LIST_KEY,
   CREDENTIAL_TYPES_KEY,
   credentialTypeLabel,
+  credentialTypeOptionLabel,
 } from './credential-labels';
 import { CredentialForm } from './CredentialForm';
 import { CredentialTypePicker } from './CredentialTypePicker';
@@ -26,6 +36,61 @@ function primaryAttributePreview(profile: CredentialProfileSummary): string | un
     (value) => typeof value === 'string' && value.length > 0,
   );
   return typeof first === 'string' ? first : undefined;
+}
+
+type CredentialGroup =
+  | {
+      key: string;
+      kind: 'provider';
+      provider: StorageProvider;
+      profiles: CredentialProfileSummary[];
+    }
+  | {
+      key: string;
+      kind: 'type';
+      type: CredentialType;
+      profiles: CredentialProfileSummary[];
+    };
+
+function groupCredentialProfiles(
+  profiles: readonly CredentialProfileSummary[],
+  types: readonly CredentialTypeDescriptor[] | undefined,
+): CredentialGroup[] {
+  const descriptorByType = new Map(types?.map((item) => [item.type, item]));
+  const groups = new Map<string, CredentialGroup>();
+
+  for (const profile of profiles) {
+    const descriptor = descriptorByType.get(profile.type);
+    const singleProvider = descriptor?.providers.length === 1 ? descriptor.providers[0] : undefined;
+    const key = singleProvider ? `provider:${singleProvider}` : `type:${profile.type}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.profiles.push(profile);
+    } else if (singleProvider) {
+      groups.set(key, {
+        key,
+        kind: 'provider',
+        provider: singleProvider,
+        profiles: [profile],
+      });
+    } else {
+      groups.set(key, {
+        key,
+        kind: 'type',
+        type: profile.type,
+        profiles: [profile],
+      });
+    }
+  }
+
+  return Array.from(groups.values()).toSorted((a, b) => {
+    if (a.kind === 'provider' && b.kind === 'provider') {
+      return storageProviderOrder(a.provider) - storageProviderOrder(b.provider);
+    }
+    if (a.kind === 'provider') return -1;
+    if (b.kind === 'provider') return 1;
+    return 0;
+  });
 }
 
 type EditorState =
@@ -58,6 +123,10 @@ export function CredentialManagerSection() {
   const credentialProviders = useMemo(
     () => Array.from(new Set(types?.flatMap((item) => item.providers) ?? [])),
     [types],
+  );
+  const groupedProfiles = useMemo(
+    () => (profiles ? groupCredentialProfiles(profiles, types) : []),
+    [profiles, types],
   );
 
   function selectProvider(provider: StorageProvider) {
@@ -130,7 +199,7 @@ export function CredentialManagerSection() {
 
       {isLoading && (
         <Stack gap="xs" aria-label={t('loading')}>
-          <Skeleton height="3.5rem" radius="md" />
+          <Skeleton height="1rem" width="6rem" radius="sm" />
           <Skeleton height="3.5rem" radius="md" />
         </Stack>
       )}
@@ -148,67 +217,118 @@ export function CredentialManagerSection() {
 
       {!isLoading && !error && profiles && profiles.length === 0 && (
         <div className={classes.empty}>
-          <Text size="sm" fw={500}>
+          <Text size="sm" c="dimmed">
             {t('empty')}
-          </Text>
-          <Text size="xs" c="dimmed" mt={4}>
-            {t('emptyHint')}
           </Text>
         </div>
       )}
 
-      {!isLoading && !error && profiles && profiles.length > 0 && (
-        <ul className={classes.list}>
-          {profiles.map((profile) => {
-            const preview = primaryAttributePreview(profile);
-            const usageCount = profile.usedBy.length;
-            let usageText: string = t('unused');
-            if (usageCount === 1) usageText = t('usedByCount', { count: 1 });
-            else if (usageCount > 1) usageText = t('usedByCountPlural', { count: usageCount });
+      {!isLoading && !error && groupedProfiles.length > 0 && (
+        <div className={classes.groups}>
+          {groupedProfiles.map((group) => {
+            const providerOption =
+              group.kind === 'provider' ? storageProviderOption(group.provider) : undefined;
+            const GroupIcon = providerOption?.icon ?? KeyRound;
+            let groupTitle: string;
+            if (providerOption) {
+              groupTitle = formatStorageTypeName(providerOption, tStorage);
+            } else if (group.kind === 'type') {
+              groupTitle = credentialTypeLabel(group.type, t);
+            } else {
+              groupTitle = group.provider;
+            }
+            const titleId = `credential-group-${group.key}`;
+
             return (
-              <li key={profile.id} className={classes.card}>
-                <div className={classes.meta}>
-                  <div className={classes.titleRow}>
-                    <Text size="sm" fw={500}>
-                      {profile.name}
-                    </Text>
-                    <Badge size="xs" variant="light">
-                      {credentialTypeLabel(profile.type, t)}
-                    </Badge>
-                    <Badge size="xs" variant="outline" color={usageCount > 0 ? 'water' : 'gray'}>
-                      {usageText}
-                    </Badge>
-                  </div>
-                  {preview && (
-                    <Text size="xs" c="dimmed" className={classes.detail} title={preview}>
-                      {preview}
-                    </Text>
-                  )}
-                </div>
-                <Group gap={4} wrap="nowrap">
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label={t('common:edit')}
-                    title={t('common:edit')}
-                    onClick={() => setEditor({ mode: 'edit', profile })}
-                  >
-                    <Pencil size={15} strokeWidth={1.6} aria-hidden="true" />
-                  </ActionIcon>
-                  <ActionIcon
-                    variant="subtle"
-                    color="red"
-                    aria-label={t('common:delete')}
-                    title={t('common:delete')}
-                    onClick={() => setDeleting(profile)}
-                  >
-                    <Trash2 size={15} strokeWidth={1.6} aria-hidden="true" />
-                  </ActionIcon>
-                </Group>
-              </li>
+              <section key={group.key} className={classes.group} aria-labelledby={titleId}>
+                <h3 id={titleId} className={classes.groupTitle}>
+                  <GroupIcon
+                    size={14}
+                    strokeWidth={1.75}
+                    className={classes.groupIcon}
+                    aria-hidden="true"
+                  />
+                  <span>{groupTitle}</span>
+                </h3>
+                <ul className={classes.groupList}>
+                  {group.profiles.map((profile) => {
+                    const preview = primaryAttributePreview(profile);
+                    const subtype =
+                      group.kind === 'provider'
+                        ? credentialTypeOptionLabel(profile.type, t)
+                        : undefined;
+                    const usageCount = profile.usedBy.length;
+                    let usageText: string = t('unused');
+                    if (usageCount === 1) usageText = t('usedByCount', { count: 1 });
+                    else if (usageCount > 1)
+                      usageText = t('usedByCountPlural', { count: usageCount });
+                    const usageTitle =
+                      usageCount > 0
+                        ? profile.usedBy
+                            .map((usage) => formatStorageLabel(usage.name, tStorage))
+                            .join('\n')
+                        : undefined;
+
+                    return (
+                      <li key={profile.id} className={classes.row}>
+                        <div className={classes.meta}>
+                          <Text size="sm" fw={500} className={classes.name} title={profile.name}>
+                            {profile.name}
+                          </Text>
+                          {(subtype || preview) && (
+                            <div className={classes.subtitle}>
+                              {subtype && <span className={classes.subtype}>{subtype}</span>}
+                              {subtype && preview && (
+                                <span className={classes.separator} aria-hidden="true">
+                                  ·
+                                </span>
+                              )}
+                              {preview && (
+                                <span className={classes.detail} title={preview}>
+                                  {preview}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className={classes.usage}
+                          data-in-use={usageCount > 0 ? 'true' : undefined}
+                          title={usageTitle}
+                        >
+                          {usageCount > 0 && (
+                            <span className={classes.usageDot} aria-hidden="true" />
+                          )}
+                          <span>{usageText}</span>
+                        </span>
+                        <Group gap={4} wrap="nowrap" className={classes.actions}>
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            aria-label={t('common:edit')}
+                            title={t('common:edit')}
+                            onClick={() => setEditor({ mode: 'edit', profile })}
+                          >
+                            <Pencil size={15} strokeWidth={1.6} aria-hidden="true" />
+                          </ActionIcon>
+                          <ActionIcon
+                            variant="subtle"
+                            color="red"
+                            aria-label={t('common:delete')}
+                            title={t('common:delete')}
+                            onClick={() => setDeleting(profile)}
+                          >
+                            <Trash2 size={15} strokeWidth={1.6} aria-hidden="true" />
+                          </ActionIcon>
+                        </Group>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             );
           })}
-        </ul>
+        </div>
       )}
 
       {editor && types && (

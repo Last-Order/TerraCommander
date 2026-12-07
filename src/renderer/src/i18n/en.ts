@@ -25,12 +25,7 @@ export const en = {
     lightTheme: 'Light',
     darkTheme: 'Dark',
     downloadDirectory: 'Default download directory',
-    downloadDirectoryHint:
-      'Used when opening a new download. Each download can use a different directory.',
-    transferConcurrency: 'Concurrent transfers',
-    transferConcurrencyHint:
-      'Maximum number of uploads and downloads that can run at the same time ({{min}}–{{max}}).',
-    aboutDescription: 'Unified desktop file manager for local files and cloud storage.',
+    transferConcurrency: 'Concurrent transfers ({{min}}–{{max}})',
     aboutLoading: 'Loading application info',
     aboutRepository: 'GitHub',
     aboutReleases: 'Releases',
@@ -38,8 +33,7 @@ export const en = {
   },
   credentials: {
     title: 'Credentials',
-    description:
-      'Store reusable client keys and authentication credentials encrypted on this device.',
+    description: 'Secrets are encrypted by the operating system and stored on this device.',
     add: 'Add credential',
     addNew: 'New credential',
     editTitle: 'Edit credential',
@@ -48,7 +42,6 @@ export const en = {
     deleteInUse:
       '“{{name}}” is currently used by the following storage connections. Remove those connections first:',
     empty: 'No saved credentials yet.',
-    emptyHint: 'Add a credential here or directly when connecting a new storage location.',
     loading: 'Loading credentials',
     nameLabel: 'Credential name',
     namePlaceholder: 'e.g. Personal Google Cloud',
@@ -62,8 +55,7 @@ export const en = {
     fieldClientIdPlaceholder: '123456789-xxxx.apps.googleusercontent.com',
     fieldClientSecret: 'Client Secret',
     fieldClientSecretOptional: 'Client Secret (optional)',
-    fieldClientSecretPlaceholder: 'Paste client secret',
-    secretSavedPlaceholder: 'Saved — leave blank to keep current value',
+    secretSavedPlaceholder: 'Saved. Leave blank to keep current value',
     clearSecret: 'Clear saved secret',
     secretWillBeCleared: 'Saved secret will be cleared on save.',
     lockedFieldHint: 'Locked while in use by existing storage connections.',
@@ -73,8 +65,8 @@ export const en = {
     googleGuideSteps:
       'In Google Cloud Console, enable Google Drive API, create an OAuth client of type “Desktop app”, then download its JSON file and import it above.',
     unused: 'Unused',
-    usedByCount: 'Used by {{count}} connection',
-    usedByCountPlural: 'Used by {{count}} connections',
+    usedByCount: '{{count}} connection',
+    usedByCountPlural: '{{count}} connections',
     selectPrompt: 'Choose a credential for this connection',
     builtInClient: 'Built-in client',
     builtInClientHint: 'Configured at build time',

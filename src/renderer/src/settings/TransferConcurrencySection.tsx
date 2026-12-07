@@ -1,4 +1,4 @@
-import { Button, NumberInput, Stack, Text } from '@mantine/core';
+import { Button, NumberInput, Stack } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -79,7 +79,10 @@ export function TransferConcurrencySection() {
     <Stack gap="xs">
       <NumberInput
         classNames={{ root: classes.setting }}
-        label={t('transferConcurrency')}
+        label={t('transferConcurrency', {
+          min: minTransferConcurrency,
+          max: maxTransferConcurrency,
+        })}
         value={value}
         min={minTransferConcurrency}
         max={maxTransferConcurrency}
@@ -91,12 +94,6 @@ export function TransferConcurrencySection() {
         onChange={handleChange}
         onBlur={handleBlur}
       />
-      <Text size="sm" c="dimmed">
-        {t('transferConcurrencyHint', {
-          min: minTransferConcurrency,
-          max: maxTransferConcurrency,
-        })}
-      </Text>
       {loadFailed && (
         <Button variant="subtle" onClick={retry}>
           {t('common:retry')}

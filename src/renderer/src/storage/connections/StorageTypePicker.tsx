@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import { Cloud, HardDrive } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +45,19 @@ const options: readonly StorageTypeOption[] = [
   },
 ];
 
+export function storageProviderOption(provider: StorageProvider): StorageTypeOption | undefined {
+  return options.find((option) => option.id === provider);
+}
+
+export function storageProviderOrder(provider: StorageProvider): number {
+  const index = options.findIndex((option) => option.id === provider);
+  return index === -1 ? options.length : index;
+}
+
+export function formatStorageTypeName(option: StorageTypeOption, t: TFunction<'storage'>): string {
+  return 'key' in option.name ? t(option.name.key) : option.name.literal;
+}
+
 interface StorageTypePickerProps {
   disabled?: boolean;
   providers?: readonly StorageProvider[] | undefined;
@@ -74,7 +88,7 @@ export function StorageTypePicker({
             <ul className={classes.options}>
               {items.map((option) => {
                 const Icon = option.icon;
-                const name = 'key' in option.name ? t(option.name.key) : option.name.literal;
+                const name = formatStorageTypeName(option, t);
                 return (
                   <li key={option.id}>
                     <button

@@ -1,4 +1,4 @@
-import { Button, Stack, Text } from '@mantine/core';
+import { Button, Stack } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,9 +45,6 @@ export function DownloadSettingsSection() {
         onDirectorySelected={(value) => changeDirectory(value, true)}
         onBlur={flush}
       />
-      <Text size="sm" c="dimmed">
-        {t('downloadDirectoryHint')}
-      </Text>
       {loadFailed && (
         <Button variant="subtle" onClick={retry}>
           {t('common:retry')}

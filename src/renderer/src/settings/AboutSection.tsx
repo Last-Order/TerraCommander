@@ -57,10 +57,6 @@ export function AboutSection() {
         </div>
       </div>
 
-      <Text size="sm" c="dimmed">
-        {t('aboutDescription')}
-      </Text>
-
       {error && !isLoading && (
         <Stack gap="xs" align="flex-start" role="alert">
           <Text size="sm" c="red">
