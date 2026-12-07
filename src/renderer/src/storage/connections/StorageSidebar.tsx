@@ -165,6 +165,7 @@ function ConnectionGroup({
         {connection.needsAuthorization && (
           <ActionIcon
             size={26}
+            className={classes.connectionAction}
             variant="subtle"
             color="red"
             aria-label={t('reauthorize')}
