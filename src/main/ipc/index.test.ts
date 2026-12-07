@@ -21,6 +21,7 @@ import { registerIpcHandlers } from './';
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => Promise<unknown>>());
 const picker = vi.hoisted(() => vi.fn<() => Promise<OpenDialogReturnValue>>());
+const mockOpenExternal = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>(async () => {}));
 const mockListVolumes = vi.hoisted(() => vi.fn<() => Promise<string[]>>(async () => []));
 const mockPaths = vi.hoisted(() => ({ userData: '', downloads: 'system-downloads' }));
 vi.mock('@main/storage/providers/local/local-volumes', () => ({
@@ -34,6 +35,7 @@ vi.mock('electron', () => ({
     getPath: (name: string) => (name === 'userData' ? mockPaths.userData : mockPaths.downloads),
   },
   dialog: { showOpenDialog: picker },
+  shell: { openExternal: mockOpenExternal },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => {
       handlers.set(channel, handler);
@@ -44,6 +46,8 @@ vi.mock('electron', () => ({
 const activeServices: ApplicationServices[] = [];
 afterEach(async () => {
   picker.mockReset();
+  mockOpenExternal.mockReset();
+  mockOpenExternal.mockResolvedValue(undefined);
   await Promise.all(activeServices.splice(0).map((services) => services.dispose()));
 });
 
@@ -485,17 +489,43 @@ it('validates addConnection providers before initializing storage browser', asyn
   expect(getBrowser).not.toHaveBeenCalled();
 });
 
-it('uses BrowserResult contracts for app info and language handlers', async () => {
+it('uses BrowserResult contracts for app info, external links, and language handlers', async () => {
   const { event, setLanguage, getBrowser } = setup();
   const getAppInfo = handlers.get(channels.getAppInfo)!;
+  const openExternalLink = handlers.get(channels.openExternalLink)!;
   const getLanguage = handlers.get(channels.getLanguage)!;
   const setLang = handlers.get(channels.setLanguage)!;
 
   expect(await getAppInfo(event)).toMatchObject({
     ok: true,
-    value: { name: 'TerraCommander', version: '0.1.0' },
+    value: {
+      name: 'TerraCommander',
+      version: '0.1.0',
+      platform: process.platform,
+      arch: process.arch,
+    },
   });
   expect(await getAppInfo(event, 'extra')).toEqual({ ok: false, code: 'InvalidArgument' });
+
+  expect(await openExternalLink(event, 'repository')).toEqual({ ok: true, value: undefined });
+  expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/Last-Order/TerraCommander');
+  expect(await openExternalLink(event, 'releases')).toEqual({ ok: true, value: undefined });
+  expect(mockOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/Last-Order/TerraCommander/releases',
+  );
+  expect(await openExternalLink(event, 'issues')).toEqual({ ok: true, value: undefined });
+  expect(mockOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/Last-Order/TerraCommander/issues',
+  );
+  for (const args of [[], ['https://example.com'], ['repository', 'extra']]) {
+    expect(await openExternalLink(event, ...args)).toEqual({ ok: false, code: 'InvalidArgument' });
+  }
+  mockOpenExternal.mockRejectedValueOnce(new Error('browser launch failed'));
+  expect(await openExternalLink(event, 'repository')).toEqual({
+    ok: false,
+    code: 'BrowserUnavailable',
+  });
+
   expect(await getLanguage(event)).toEqual({ ok: true, value: defaultLanguageSettings });
   expect(await getLanguage(event, 'extra')).toEqual({ ok: false, code: 'InvalidArgument' });
   expect(await setLang(event, 'invalid')).toEqual({ ok: false, code: 'InvalidArgument' });
@@ -509,6 +539,9 @@ it('uses BrowserResult contracts for app info and language handlers', async () =
   });
   expect(await setLang(event, 'zh-CN')).toEqual({ ok: false, code: 'PersistenceFailed' });
   await expect(getAppInfo({ ...event, sender: {} })).rejects.toThrow('Untrusted IPC sender');
+  await expect(openExternalLink({ ...event, sender: {} }, 'repository')).rejects.toThrow(
+    'Untrusted IPC sender',
+  );
   await expect(getLanguage({ ...event, sender: {} })).rejects.toThrow('Untrusted IPC sender');
   expect(getBrowser).not.toHaveBeenCalled();
 });

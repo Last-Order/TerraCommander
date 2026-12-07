@@ -10,6 +10,7 @@ const api: DesktopApi = {
     chooseDirectory: (path) => ipcRenderer.invoke(channels.chooseDownloadDirectory, path),
   },
   getAppInfo: () => ipcRenderer.invoke(channels.getAppInfo),
+  openExternalLink: (link) => ipcRenderer.invoke(channels.openExternalLink, link),
   language: {
     get: () => ipcRenderer.invoke(channels.getLanguage),
     set: (preference) => ipcRenderer.invoke(channels.setLanguage, preference),

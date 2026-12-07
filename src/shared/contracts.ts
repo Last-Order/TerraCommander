@@ -1,3 +1,4 @@
+import type { AppInfo, ExternalLink } from './app-info';
 import type { CredentialsApi } from './credentials';
 import type { DownloadsApi } from './downloads';
 import type { LanguagePreference, LanguageSettings } from './language';
@@ -7,6 +8,7 @@ import type { TasksApi } from './tasks';
 
 export const channels = {
   getAppInfo: 'app:get-info',
+  openExternalLink: 'app:open-external-link',
   getLanguage: 'app:get-language',
   setLanguage: 'app:set-language',
   listCredentials: 'credentials:list',
@@ -47,15 +49,11 @@ export const channels = {
   taskEvent: 'tasks:event',
 } as const;
 
-export interface AppInfo {
-  name: string;
-  version: string;
-  platform: string;
-  versions: { electron: string; chromium: string; node: string };
-}
+export { externalLinks, type AppInfo, type ExternalLink } from './app-info';
 
 export interface DesktopApi {
   getAppInfo: () => Promise<BrowserResult<AppInfo>>;
+  openExternalLink: (link: ExternalLink) => Promise<BrowserResult<void>>;
   language: {
     get(): Promise<BrowserResult<LanguageSettings>>;
     set(preference: LanguagePreference): Promise<BrowserResult<LanguageSettings>>;

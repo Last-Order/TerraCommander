@@ -1,0 +1,58 @@
+.section {
+  max-inline-size: 32rem;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.logo {
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  flex: none;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.identityMeta {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.versionLine {
+  font-variant-numeric: tabular-nums;
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0;
+  border: 0;
+  border-radius: var(--mantine-radius-xs);
+  background: transparent;
+  color: light-dark(var(--mantine-color-water-7), var(--mantine-color-water-3));
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid light-dark(var(--mantine-color-water-7), var(--mantine-color-water-3));
+  outline-offset: 2px;
+}

@@ -1,8 +1,9 @@
-import { app, type BrowserWindow } from 'electron';
+import { app, shell, type BrowserWindow } from 'electron';
 import { z } from 'zod';
 import type { AccountSetupRequest } from '@shared/accounts';
-import { channels, type AppInfo } from '@shared/contracts';
+import { channels, externalLinks, type AppInfo, type ExternalLink } from '@shared/contracts';
 import { storageProviders } from '@shared/storage-browser';
+import { AccountError } from '../accounts/core/errors';
 import { accountSetupSchema } from '../accounts/core/models';
 import { isTrustedRenderer } from '../security';
 import type { ApplicationServices } from '../services/application-services';
@@ -30,6 +31,26 @@ const directory = entryRefSchema.extend({
   locator: z.string().min(1).max(32_768),
 });
 const noArguments = z.tuple([]);
+
+const externalLinkUrls: Record<ExternalLink, string> = {
+  repository: 'https://github.com/Last-Order/TerraCommander',
+  releases: 'https://github.com/Last-Order/TerraCommander/releases',
+  issues: 'https://github.com/Last-Order/TerraCommander/issues',
+};
+
+function readAppInfo(): AppInfo {
+  return {
+    name: app.getName(),
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    versions: {
+      electron: process.versions.electron ?? 'unknown',
+      chromium: process.versions.chrome ?? 'unknown',
+      node: process.versions.node,
+    },
+  };
+}
 
 export function registerIpcHandlers(
   getWindow: () => BrowserWindow | null,
@@ -61,16 +82,14 @@ export function registerIpcHandlers(
     return browser;
   }
 
-  ipc.handle(channels.getAppInfo, noArguments, (): AppInfo => ({
-    name: app.getName(),
-    version: app.getVersion(),
-    platform: process.platform,
-    versions: {
-      electron: process.versions.electron ?? 'unknown',
-      chromium: process.versions.chrome ?? 'unknown',
-      node: process.versions.node,
-    },
-  }));
+  ipc.handle(channels.getAppInfo, noArguments, (): AppInfo => readAppInfo());
+  ipc.handle(channels.openExternalLink, z.tuple([z.enum(externalLinks)]), async (_window, link) => {
+    try {
+      await shell.openExternal(externalLinkUrls[link]);
+    } catch (error) {
+      throw new AccountError('BrowserUnavailable', error);
+    }
+  });
 
   registerSettingsIpc(ipc, services);
   registerCredentialsIpc(ipc, services);

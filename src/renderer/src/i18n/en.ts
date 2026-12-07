@@ -17,6 +17,7 @@ export const en = {
     general: 'General',
     transfers: 'Transfers',
     credentials: 'Credentials',
+    about: 'About',
     language: 'Language',
     followSystem: 'Follow system',
     languageSaveFailed: 'Could not save the language. Try again.',
@@ -29,6 +30,11 @@ export const en = {
     transferConcurrency: 'Concurrent transfers',
     transferConcurrencyHint:
       'Maximum number of uploads and downloads that can run at the same time ({{min}}–{{max}}).',
+    aboutDescription: 'Unified desktop file manager for local files and cloud storage.',
+    aboutLoading: 'Loading application info',
+    aboutRepository: 'GitHub',
+    aboutReleases: 'Releases',
+    aboutIssues: 'Report an issue',
   },
   credentials: {
     title: 'Credentials',
