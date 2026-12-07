@@ -3,6 +3,7 @@ import { channels } from '@shared/contracts';
 import { settingKeys, type AppSettingsMap, type SettingKey } from '@shared/settings';
 import type { ApplicationServices } from '../services/application-services';
 import { transferConcurrencySchema } from '../services/tasks/transfer-preferences';
+import { updateBooleanSettingSchema } from '../services/updates/update-preferences';
 import { StorageError } from '../storage';
 import type { TrustedIpc } from './helpers';
 
@@ -31,6 +32,18 @@ const settingDefinitions: { [K in SettingKey]: SettingDefinition<K> } = {
     get: async (services) => (await services.transferPreferences.get()).get().concurrencyLimit,
     set: async (services, value) =>
       (await services.transferPreferences.get()).setConcurrencyLimit(value).concurrencyLimit,
+  },
+  'updates.autoDownload': {
+    schema: updateBooleanSettingSchema,
+    get: async (services) => (await services.updatePreferences.get()).get().autoDownload,
+    set: async (services, value) =>
+      (await services.updatePreferences.get()).setAutoDownload(value).autoDownload,
+  },
+  'updates.includePrereleases': {
+    schema: updateBooleanSettingSchema,
+    get: async (services) => (await services.updatePreferences.get()).get().includePrereleases,
+    set: async (services, value) =>
+      (await services.updatePreferences.get()).setIncludePrereleases(value).includePrereleases,
   },
 };
 

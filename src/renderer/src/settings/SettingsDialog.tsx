@@ -11,8 +11,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppDialog } from '@renderer/components/AppDialog';
 import { languagePreferences, type LanguagePreference } from '@shared/language';
+import { hasPendingUpdate } from '@shared/updates';
 import { CredentialManagerSection } from '../credentials/CredentialManagerSection';
 import { resultOf } from '../storage/storage-client';
+import { useUpdateSnapshot } from '../updates/update-context';
 import { AboutSection } from './AboutSection';
 import { DownloadSettingsSection } from './DownloadSettingsSection';
 import { TransferConcurrencySection } from './TransferConcurrencySection';
@@ -20,17 +22,29 @@ import classes from './SettingsDialog.module.css';
 
 const languageErrorNotification = 'settings-language-error';
 
+export type SettingsTab = 'general' | 'transfers' | 'credentials' | 'about';
+
 interface SettingsDialogProps {
   opened: boolean;
   onClose: () => void;
+  activeTab: SettingsTab;
+  onTabChange: (tab: SettingsTab) => void;
   initialPreference: LanguagePreference;
 }
 
-export function SettingsDialog({ opened, onClose, initialPreference }: SettingsDialogProps) {
+export function SettingsDialog({
+  opened,
+  onClose,
+  activeTab,
+  onTabChange,
+  initialPreference,
+}: SettingsDialogProps) {
   const { t, i18n } = useTranslation('settings');
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const [preference, setPreference] = useState(initialPreference);
   const [saving, setSaving] = useState(false);
+  const updateSnapshot = useUpdateSnapshot();
+  const updatePending = updateSnapshot ? hasPendingUpdate(updateSnapshot) : false;
 
   async function changeLanguage(value: string) {
     const next = languagePreferences.find((option) => option === value);
@@ -56,7 +70,17 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
     <AppDialog variant="workspace" opened={opened} onClose={onClose} title={t('title')}>
       <Tabs
         className={classes.layout}
-        defaultValue="general"
+        value={activeTab}
+        onChange={(value) => {
+          if (
+            value === 'general' ||
+            value === 'transfers' ||
+            value === 'credentials' ||
+            value === 'about'
+          ) {
+            onTabChange(value);
+          }
+        }}
         orientation="vertical"
         variant="pills"
       >
@@ -91,6 +115,11 @@ export function SettingsDialog({ opened, onClose, initialPreference }: SettingsD
             classNames={{ tabLabel: classes.categoryLabel }}
             value="about"
             leftSection={<Info size={16} strokeWidth={1.5} aria-hidden="true" />}
+            rightSection={
+              updatePending ? (
+                <span className={classes.updateDot} aria-label={t('updateBadgeLabel')} />
+              ) : undefined
+            }
           >
             {t('about')}
           </Tabs.Tab>

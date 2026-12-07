@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, nativeImage, session } from 'electron';
 import log from 'electron-log/main';
 import { fallbackLanguage, type AppLanguage } from '@shared/language';
-import { setApplicationMenu } from './application-menu';
+import type { UpdateSnapshot } from '@shared/updates';
+import { setApplicationMenu, type UpdateMenuState } from './application-menu';
 import windowIconPath from './assets/icon.png?asset';
 import { registerIpcHandlers } from './ipc';
 import { nativeMessages } from './native-messages';
@@ -14,12 +15,17 @@ import {
   LanguagePreferences,
   type LanguagePreferencesPort,
 } from './services/preferences/language-preferences';
+import { applyPendingStartupUpdate } from './services/updates/startup-installer';
 
 let mainWindow: BrowserWindow | null = null;
 let languagePreferences: LanguagePreferencesPort | undefined;
-const services = new ApplicationServices(getLanguage);
+let latestUpdateSnapshot: UpdateSnapshot | undefined;
+let updateMenuHandlers:
+  | Pick<UpdateMenuState, 'onCheckForUpdates' | 'onRestartToUpdate' | 'onOpenAbout'>
+  | undefined;
 let shutdownStarted = false;
 let shutdownComplete = false;
+const services = new ApplicationServices(getLanguage, prepareForQuit);
 const developmentUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 const rendererFile = new URL('../renderer/index.html', import.meta.url);
 const entryUrl = developmentUrl ?? rendererFile.href;
@@ -36,6 +42,34 @@ if (!ownsProfile) app.quit();
 
 function getLanguage(): AppLanguage {
   return languagePreferences?.get().language ?? fallbackLanguage;
+}
+
+function refreshApplicationMenu(): void {
+  if (!latestUpdateSnapshot || !updateMenuHandlers) {
+    setApplicationMenu(getLanguage());
+    return;
+  }
+  const targetVersion =
+    latestUpdateSnapshot.downloadedVersion?.version ??
+    latestUpdateSnapshot.availableVersion?.version;
+  setApplicationMenu(getLanguage(), {
+    phase: latestUpdateSnapshot.phase,
+    capability: latestUpdateSnapshot.capability,
+    ...(targetVersion ? { version: targetVersion } : {}),
+    ...updateMenuHandlers,
+  });
+}
+
+async function prepareForQuit(): Promise<void> {
+  if (shutdownComplete) return;
+  shutdownStarted = true;
+  try {
+    await services.dispose();
+  } catch {
+    log.error('Application services could not finish shutting down');
+  } finally {
+    shutdownComplete = true;
+  }
 }
 
 app.on('second-instance', () => {
@@ -91,11 +125,18 @@ function createWindow(): void {
 
 void app
   .whenReady()
-  .then(() => {
+  .then(async () => {
     if (!ownsProfile) return;
     app.setAppUserModelId('com.terracommander.app');
     app.setName('TerraCommander');
     log.info('Starting TerraCommander', { version: app.getVersion() });
+
+    const updatePreferences = await services.updatePreferences.get();
+    if (await applyPendingStartupUpdate({ preferences: updatePreferences })) {
+      shutdownComplete = true;
+      app.quit();
+      return;
+    }
 
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => {
       callback(false);
@@ -104,17 +145,58 @@ void app
 
     const preferences = new LanguagePreferences();
     languagePreferences = preferences;
-    setApplicationMenu(getLanguage());
+    refreshApplicationMenu();
     registerIpcHandlers(() => mainWindow, entryUrl, services, {
       get: preferences.get,
       set(preference) {
         const previous = getLanguage();
         const settings = preferences.set(preference);
-        if (settings.language !== previous) setApplicationMenu(settings.language);
+        if (settings.language !== previous) refreshApplicationMenu();
         return settings;
       },
     });
     createWindow();
+
+    void services.updates
+      .get()
+      .then((updates) => {
+        latestUpdateSnapshot = updates.getSnapshot();
+        updateMenuHandlers = {
+          onCheckForUpdates: () => {
+            updates.notifyOpenAbout();
+            void updates.checkForUpdates();
+          },
+          onRestartToUpdate: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.show();
+              mainWindow.focus();
+              updates.notifyOpenAbout();
+            } else {
+              void updates.restartAndInstall();
+            }
+          },
+          onOpenAbout: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.show();
+              mainWindow.focus();
+            }
+            updates.notifyOpenAbout();
+          },
+        };
+        refreshApplicationMenu();
+        updates.subscribe((event) => {
+          if (event.type === 'snapshot') {
+            latestUpdateSnapshot = event.snapshot;
+            refreshApplicationMenu();
+          }
+        });
+        updates.startBackgroundChecks();
+      })
+      .catch((error: unknown) => {
+        log.warn('Could not initialize background update service', {
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      });
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -137,14 +219,7 @@ app.on('before-quit', (event) => {
   if (shutdownComplete) return;
   event.preventDefault();
   if (shutdownStarted) return;
-  shutdownStarted = true;
-  void services
-    .dispose()
-    .catch(() => {
-      log.error('Application services could not finish shutting down');
-    })
-    .finally(() => {
-      shutdownComplete = true;
-      app.quit();
-    });
+  void prepareForQuit().finally(() => {
+    app.quit();
+  });
 });

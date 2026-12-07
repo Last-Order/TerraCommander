@@ -70,6 +70,26 @@ const api: DesktopApi = {
       };
     },
   },
+  updates: {
+    getSnapshot: () => ipcRenderer.invoke(channels.getUpdateSnapshot),
+    getReleaseHistory: () => ipcRenderer.invoke(channels.getReleaseHistory),
+    checkForUpdates: () => ipcRenderer.invoke(channels.checkForUpdates),
+    downloadUpdate: () => ipcRenderer.invoke(channels.downloadUpdate),
+    restartAndInstall: () => ipcRenderer.invoke(channels.restartAndInstallUpdate),
+    dismissUpdateNotice: (version) => ipcRenderer.invoke(channels.dismissUpdateNotice, version),
+    openReleasePage: (tag) =>
+      tag === undefined
+        ? ipcRenderer.invoke(channels.openReleasePage)
+        : ipcRenderer.invoke(channels.openReleasePage, tag),
+    onEvent: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, event: Parameters<typeof listener>[0]) =>
+        listener(event);
+      ipcRenderer.on(channels.updateEvent, handler);
+      return () => {
+        ipcRenderer.removeListener(channels.updateEvent, handler);
+      };
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld('desktop', api);

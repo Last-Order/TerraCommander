@@ -31,7 +31,8 @@
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "changelog:archive": "node scripts/archive-changelog.mjs",
-    "release:notes": "node scripts/generate-release-notes.mjs"
+    "release:notes": "node scripts/generate-release-notes.mjs",
+    "release:history": "node scripts/build-release-history.mjs"
   },
   "dependencies": {
     "@mantine/core": "9.7.4",
@@ -40,6 +41,7 @@
     "@tanstack/react-virtual": "3.14.26",
     "electron-log": "5.4.4",
     "electron-store": "12.0.0",
+    "electron-updater": "6.8.11",
     "google-auth-library": "11.3.3",
     "lucide-react": "1.65.0",
     "react": "19.3.1",

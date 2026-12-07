@@ -8,6 +8,11 @@ const en = {
   callbackDuplicate: 'This authorization response has already been received.',
   callbackInvalid: 'Invalid authorization callback.',
   learnMore: 'Learn More',
+  checkForUpdates: 'Check for Updates…',
+  checkingForUpdates: 'Checking for Updates…',
+  downloadingUpdate: 'Downloading Update…',
+  restartToUpdate: 'Restart to Update',
+  updateAvailable: 'Update Available…',
 };
 
 export const nativeMessages: Record<AppLanguage, typeof en> = {
@@ -20,6 +25,11 @@ export const nativeMessages: Record<AppLanguage, typeof en> = {
     callbackDuplicate: '已收到过此授权响应。',
     callbackInvalid: '授权回调无效。',
     learnMore: '了解更多',
+    checkForUpdates: '检查更新…',
+    checkingForUpdates: '正在检查更新…',
+    downloadingUpdate: '正在下载更新…',
+    restartToUpdate: '重启并更新',
+    updateAvailable: '发现新版本…',
   },
   ja: {
     startupFailed:
@@ -30,5 +40,10 @@ export const nativeMessages: Record<AppLanguage, typeof en> = {
     callbackDuplicate: 'この認証応答はすでに受信しています。',
     callbackInvalid: '無効な認証コールバックです。',
     learnMore: '詳細を見る',
+    checkForUpdates: 'アップデートを確認…',
+    checkingForUpdates: 'アップデートを確認中…',
+    downloadingUpdate: 'アップデートをダウンロード中…',
+    restartToUpdate: '再起動してアップデート',
+    updateAvailable: 'アップデートがあります…',
   },
 };

@@ -5,6 +5,7 @@ import type { LanguagePreference, LanguageSettings } from './language';
 import type { SettingsApi } from './settings';
 import type { BrowserResult, StorageBrowserApi } from './storage-browser';
 import type { TasksApi } from './tasks';
+import type { UpdatesApi } from './updates';
 
 export const channels = {
   getAppInfo: 'app:get-info',
@@ -47,6 +48,14 @@ export const channels = {
   retryTask: 'tasks:retry',
   clearFinishedTasks: 'tasks:clear-finished',
   taskEvent: 'tasks:event',
+  getUpdateSnapshot: 'updates:get-snapshot',
+  getReleaseHistory: 'updates:get-release-history',
+  checkForUpdates: 'updates:check',
+  downloadUpdate: 'updates:download',
+  restartAndInstallUpdate: 'updates:restart-and-install',
+  dismissUpdateNotice: 'updates:dismiss-notice',
+  openReleasePage: 'updates:open-release-page',
+  updateEvent: 'updates:event',
 } as const;
 
 export { externalLinks, type AppInfo, type ExternalLink } from './app-info';
@@ -63,4 +72,5 @@ export interface DesktopApi {
   settings: SettingsApi;
   downloads: DownloadsApi;
   tasks: TasksApi;
+  updates: UpdatesApi;
 }

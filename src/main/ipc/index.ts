@@ -18,6 +18,7 @@ import { registerDownloadIpc } from './downloads';
 import { createTrustedIpc } from './helpers';
 import { registerSettingsIpc } from './settings';
 import { registerTaskIpc } from './tasks';
+import { registerUpdateIpc } from './updates';
 
 const connectionId = z
   .string()
@@ -95,6 +96,7 @@ export function registerIpcHandlers(
   registerCredentialsIpc(ipc, services);
   registerDownloadIpc(ipc);
   registerTaskIpc(ipc, entryUrl, services);
+  registerUpdateIpc(ipc, entryUrl, services);
 
   ipc.handle(channels.getLanguage, noArguments, () => language.get());
   ipc.handle(channels.setLanguage, z.tuple([languagePreferenceSchema]), (_window, preference) =>

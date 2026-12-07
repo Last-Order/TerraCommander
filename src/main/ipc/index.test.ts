@@ -612,3 +612,59 @@ it('validates dropped local paths and forwards them to the owning task session f
   expect(spy).toHaveBeenCalledExactlyOnceWith(event.sender.id, request);
   expect(picker).not.toHaveBeenCalled();
 });
+
+it('validates update IPC channels and update settings without loading storage or accounts', async () => {
+  await using profile = await mkdtempDisposable(join(tmpdir(), 'terra-ipc-updates-'));
+  mockPaths.userData = profile.path;
+  const { event, services, getBrowser } = setup();
+  const getSetting = handlers.get(channels.getSetting)!;
+  const setSetting = handlers.get(channels.setSetting)!;
+  const getSnapshot = handlers.get(channels.getUpdateSnapshot)!;
+  const getHistory = handlers.get(channels.getReleaseHistory)!;
+  const dismissNotice = handlers.get(channels.dismissUpdateNotice)!;
+  const openRelease = handlers.get(channels.openReleasePage)!;
+
+  expect(await getSetting(event, 'updates.autoDownload')).toEqual({ ok: true, value: true });
+  expect(await setSetting(event, 'updates.autoDownload', 'yes')).toEqual({
+    ok: false,
+    code: 'InvalidArgument',
+  });
+  expect(await setSetting(event, 'updates.autoDownload', false)).toEqual({
+    ok: true,
+    value: false,
+  });
+  expect(await setSetting(event, 'updates.includePrereleases', true)).toEqual({
+    ok: true,
+    value: true,
+  });
+
+  expect(await getSnapshot(event)).toMatchObject({
+    ok: true,
+    value: { currentVersion: '0.1.0', phase: 'idle' },
+  });
+  expect(await getHistory(event)).toMatchObject({
+    ok: true,
+    value: { schemaVersion: 1 },
+  });
+
+  expect(await dismissNotice(event, '')).toEqual({ ok: false, code: 'InvalidArgument' });
+  expect(await dismissNotice(event, '1.0.0')).toMatchObject({
+    ok: true,
+    value: { dismissedVersion: '1.0.0' },
+  });
+
+  expect(await openRelease(event, 'https://evil.example')).toEqual({
+    ok: false,
+    code: 'InvalidArgument',
+  });
+  expect(await openRelease(event, 'v1.0.0-beta.1')).toEqual({ ok: true, value: undefined });
+  expect(mockOpenExternal).toHaveBeenCalledWith(
+    'https://github.com/Last-Order/TerraCommander/releases/tag/v1.0.0-beta.1',
+  );
+  await expect(openRelease({ ...event, sender: {} }, 'v1.0.0-beta.1')).rejects.toThrow(
+    'Untrusted IPC sender',
+  );
+
+  expect(getBrowser).not.toHaveBeenCalled();
+  await services.dispose();
+});

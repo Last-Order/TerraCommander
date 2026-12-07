@@ -22,6 +22,22 @@
   border-top: 1px solid var(--storage-border);
 }
 
+.settingsButtonLabel {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.updateBadge {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  flex: none;
+  border-radius: 999px;
+  background: light-dark(var(--mantine-color-water-6), var(--mantine-color-water-4));
+}
+
 .sidebarHeading,
 .connectionHeading {
   display: flex;

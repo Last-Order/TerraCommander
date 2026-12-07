@@ -1,7 +1,17 @@
 import { Menu, shell, type MenuItemConstructorOptions } from 'electron';
 import log from 'electron-log/main';
 import type { AppLanguage } from '@shared/language';
+import type { UpdateCapability, UpdatePhase } from '@shared/updates';
 import { nativeMessages } from './native-messages';
+
+export interface UpdateMenuState {
+  phase: UpdatePhase;
+  capability: UpdateCapability;
+  version?: string;
+  onCheckForUpdates: () => void;
+  onRestartToUpdate: () => void;
+  onOpenAbout: () => void;
+}
 
 const chineseLabels = new Map(
   Object.entries({
@@ -92,7 +102,58 @@ function localizeMenu(menu: Menu, labels: ReadonlyMap<string, string>): void {
   }
 }
 
-export function setApplicationMenu(language: AppLanguage): void {
+function buildUpdateMenuItem(
+  language: AppLanguage,
+  updateMenu: UpdateMenuState,
+): MenuItemConstructorOptions {
+  const messages = nativeMessages[language];
+  if (updateMenu.phase === 'ready' && updateMenu.capability === 'auto-install') {
+    const label = updateMenu.version
+      ? `${messages.restartToUpdate} (v${updateMenu.version})`
+      : messages.restartToUpdate;
+    return {
+      label,
+      click: updateMenu.onRestartToUpdate,
+    };
+  }
+  if (updateMenu.phase === 'checking') {
+    return {
+      label: messages.checkingForUpdates,
+      enabled: false,
+    };
+  }
+  if (updateMenu.phase === 'downloading') {
+    return {
+      label: messages.downloadingUpdate,
+      click: updateMenu.onOpenAbout,
+    };
+  }
+  if (updateMenu.phase === 'available') {
+    return {
+      label: messages.updateAvailable,
+      click: updateMenu.onOpenAbout,
+    };
+  }
+  return {
+    label: messages.checkForUpdates,
+    click: updateMenu.onCheckForUpdates,
+  };
+}
+
+export function setApplicationMenu(language: AppLanguage, updateMenu?: UpdateMenuState): void {
+  const helpSubmenu: MenuItemConstructorOptions[] = [];
+  if (updateMenu && updateMenu.capability !== 'unsupported') {
+    helpSubmenu.push(buildUpdateMenuItem(language, updateMenu), { type: 'separator' });
+  }
+  helpSubmenu.push({
+    label: nativeMessages[language].learnMore,
+    click() {
+      void shell.openExternal('https://electronjs.org').catch(() => {
+        log.warn('Could not open the help link');
+      });
+    },
+  });
+
   const template: MenuItemConstructorOptions[] = [
     { role: 'fileMenu' },
     { role: 'editMenu' },
@@ -100,16 +161,7 @@ export function setApplicationMenu(language: AppLanguage): void {
     { role: 'windowMenu' },
     {
       role: 'help',
-      submenu: [
-        {
-          label: nativeMessages[language].learnMore,
-          click() {
-            void shell.openExternal('https://electronjs.org').catch(() => {
-              log.warn('Could not open the help link');
-            });
-          },
-        },
-      ],
+      submenu: helpSubmenu,
     },
   ];
   if (process.platform === 'darwin') template.unshift({ role: 'appMenu' });

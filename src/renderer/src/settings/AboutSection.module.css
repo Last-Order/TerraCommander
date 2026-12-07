@@ -1,11 +1,20 @@
 .section {
-  max-inline-size: 32rem;
+  max-inline-size: 40rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
 }
 
 .identity {
   display: flex;
   align-items: center;
   gap: 0.875rem;
+  min-inline-size: 0;
 }
 
 .logo {
@@ -25,6 +34,34 @@
 .versionLine {
   font-variant-numeric: tabular-nums;
   user-select: text;
+}
+
+.updateAction {
+  flex: none;
+}
+
+.updateBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(rgb(91 170 212 / 10%), rgb(163 211 236 / 10%));
+  border: 1px solid light-dark(rgb(91 170 212 / 26%), rgb(163 211 236 / 22%));
+}
+
+.updateProgress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.preferences {
+  padding-block: 0.25rem;
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
 }
 
 .links {
@@ -54,6 +91,129 @@
 }
 
 .linkButton:focus-visible {
+  outline: 2px solid light-dark(var(--mantine-color-water-7), var(--mantine-color-water-3));
+  outline-offset: 2px;
+}
+
+.releaseItem {
+  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+  background: transparent;
+}
+
+.releaseItem:last-child {
+  border-bottom: 0;
+}
+
+.releaseControl {
+  padding-inline: 0;
+  padding-block: 0.4375rem;
+}
+
+.releaseControl:hover {
+  background: transparent;
+}
+
+.releaseChevron {
+  color: var(--mantine-color-dimmed);
+  margin-inline: 0.5rem 0;
+}
+
+.releaseLabel {
+  padding-block: 0;
+}
+
+.releaseHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.releaseVersionGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-inline-size: 0;
+}
+
+.tagCurrent,
+.tagNew,
+.tagReady {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--mantine-radius-xs);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.tagCurrent {
+  color: var(--mantine-color-dimmed);
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+.tagNew {
+  color: light-dark(var(--mantine-color-teal-8), var(--mantine-color-teal-3));
+  background: light-dark(rgb(18 184 134 / 12%), rgb(18 184 134 / 16%));
+}
+
+.tagReady {
+  color: light-dark(var(--mantine-color-water-7), var(--mantine-color-water-3));
+  background: light-dark(rgb(91 170 212 / 14%), rgb(163 211 236 / 16%));
+}
+
+.releaseContent {
+  padding-inline: 0;
+  padding-block: 0.125rem 0.75rem;
+}
+
+.releaseBody {
+  user-select: text;
+}
+
+.releaseSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+}
+
+.releaseList {
+  margin: 0;
+  padding-inline-start: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-gray-3));
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.releaseList li::marker {
+  color: var(--mantine-color-dimmed);
+}
+
+.subtleLinkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  padding: 0.125rem 0;
+  border: 0;
+  border-radius: var(--mantine-radius-xs);
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  font: inherit;
+  font-size: var(--mantine-font-size-xs);
+  cursor: pointer;
+}
+
+.subtleLinkButton:hover {
+  color: light-dark(var(--mantine-color-water-7), var(--mantine-color-water-3));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.subtleLinkButton:focus-visible {
   outline: 2px solid light-dark(var(--mantine-color-water-7), var(--mantine-color-water-3));
   outline-offset: 2px;
 }

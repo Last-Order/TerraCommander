@@ -5,6 +5,8 @@ import { DownloadPreferences } from './preferences/download-preferences';
 import type { StorageServices } from './storage/storage-services';
 import type { StorageTaskService } from './tasks/storage-task-service';
 import { TransferPreferences } from './tasks/transfer-preferences';
+import { UpdatePreferences } from './updates/update-preferences';
+import type { UpdateService } from './updates/update-service';
 
 type AccountModule = typeof import('../accounts/runtime/desktop-accounts');
 export type AccountRuntime = ReturnType<AccountModule['createDesktopAccountServices']>;
@@ -15,11 +17,13 @@ export class ApplicationServices {
   readonly storage: LazyService<StorageServices>;
   readonly downloadPreferences: LazyService<DownloadPreferences>;
   readonly transferPreferences: LazyService<TransferPreferences>;
+  readonly updatePreferences: LazyService<UpdatePreferences>;
+  readonly updates: LazyService<UpdateService>;
   readonly tasks: LazyService<StorageTaskService>;
   private readonly taskPreferenceSubscriptions = new WeakMap<StorageTaskService, () => void>();
   private disposal: Promise<void> | undefined;
 
-  constructor(getLanguage?: () => AppLanguage) {
+  constructor(getLanguage?: () => AppLanguage, prepareForQuit?: () => Promise<void>) {
     this.downloadPreferences = new LazyService({
       create: async (signal) => {
         await app.whenReady();
@@ -35,6 +39,27 @@ export class ApplicationServices {
         return new TransferPreferences();
       },
       dispose: async () => {},
+    });
+    this.updatePreferences = new LazyService({
+      create: async (signal) => {
+        await app.whenReady();
+        signal.throwIfAborted();
+        return new UpdatePreferences();
+      },
+      dispose: async () => {},
+    });
+    this.updates = new LazyService({
+      create: async (signal) => {
+        const preferences = await this.updatePreferences.get(signal);
+        signal.throwIfAborted();
+        const { UpdateService } = await import('./updates/update-service');
+        signal.throwIfAborted();
+        return new UpdateService({
+          preferences,
+          prepareForQuit: prepareForQuit ?? (() => this.dispose()),
+        });
+      },
+      dispose: (updates) => updates.dispose(),
     });
     this.accounts = new LazyService({
       create: async (signal) => {
@@ -103,11 +128,13 @@ export class ApplicationServices {
       });
       // Close slots immediately and directly; get() would initialize unused services.
       shutdowns.push(
+        this.updates.dispose(),
         this.tasks.dispose(),
         this.storage.dispose(),
         this.accounts.dispose(),
         this.downloadPreferences.dispose(),
         this.transferPreferences.dispose(),
+        this.updatePreferences.dispose(),
       );
     }
     return this.disposal;

@@ -45,3 +45,11 @@
   gap: 0.5rem 1rem;
   max-inline-size: 38rem;
 }
+
+.updateDot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  flex: none;
+  border-radius: 999px;
+  background: light-dark(var(--mantine-color-water-6), var(--mantine-color-water-4));
+}

@@ -134,12 +134,16 @@ jobs:
             dist_script: dist:win
             artifact_paths: |
               dist/*.exe
+              dist/latest.yml
+              dist/*.blockmap
           - platform: mac
             os: macos-latest
             dist_script: dist:mac
             artifact_paths: |
               dist/*.dmg
               dist/*.zip
+              dist/latest-mac.yml
+              dist/*.blockmap
           - platform: linux
             os: ubuntu-latest
             dist_script: dist:linux
@@ -147,6 +151,8 @@ jobs:
               dist/*.AppImage
               dist/*.deb
               dist/*.tar.gz
+              dist/latest-linux.yml
+              dist/*.blockmap
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -204,8 +210,18 @@ jobs:
         working-directory: release-assets
         shell: bash
         run: |
-          LC_ALL=C sha256sum -- * > SHA256SUMS.txt
+          shopt -s nullglob
+          packages=(*.exe *.dmg *.zip *.AppImage *.deb *.tar.gz)
+          LC_ALL=C sha256sum -- "${packages[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: Generate release history manifest
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        shell: bash
+        run: |
+          PUBLISHED_AT=$(date -u +%Y-%m-%d)
+          node scripts/build-release-history.mjs --version "$VERSION" --published-at "$PUBLISHED_AT" --output release-assets/release-history.json
 
       - name: Generate release notes
         env:

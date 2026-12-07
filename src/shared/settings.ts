@@ -1,12 +1,19 @@
 import type { BrowserResult } from './storage-browser';
 
-export const settingKeys = ['downloads.directory', 'transfers.concurrencyLimit'] as const;
+export const settingKeys = [
+  'downloads.directory',
+  'transfers.concurrencyLimit',
+  'updates.autoDownload',
+  'updates.includePrereleases',
+] as const;
 
 export type SettingKey = (typeof settingKeys)[number];
 
 export interface AppSettingsMap {
   'downloads.directory': string;
   'transfers.concurrencyLimit': number;
+  'updates.autoDownload': boolean;
+  'updates.includePrereleases': boolean;
 }
 
 export interface SettingsApi {

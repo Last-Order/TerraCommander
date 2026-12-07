@@ -14,8 +14,10 @@ import {
 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useUpdateSnapshot } from '@renderer/updates/update-context';
 import type { Space } from '@shared/storage';
 import type { StorageConnectionSummary, StorageProvider } from '@shared/storage-browser';
+import { hasPendingUpdate } from '@shared/updates';
 import { formatStorageLabel } from '../storage-labels';
 import classes from './StorageSidebar.module.css';
 
@@ -52,6 +54,17 @@ export function StorageSidebar({
   onOpen,
 }: SidebarProps) {
   const { t, i18n } = useTranslation(['storage', 'common', 'settings']);
+  const updateSnapshot = useUpdateSnapshot();
+  const updatePending = updateSnapshot ? hasPendingUpdate(updateSnapshot) : false;
+  const pendingVersion =
+    updateSnapshot?.downloadedVersion?.version ?? updateSnapshot?.availableVersion?.version;
+  let settingsTooltip: string | undefined;
+  if (updatePending && pendingVersion) {
+    settingsTooltip =
+      updateSnapshot?.phase === 'ready'
+        ? t('settings:updateReadyTooltip', { version: pendingVersion })
+        : t('settings:updateAvailableTooltip', { version: pendingVersion });
+  }
   const { compare } = new Intl.Collator(i18n.resolvedLanguage);
   const sorted = connections.toSorted((a, b) =>
     compare(formatStorageLabel(a.name, t), formatStorageLabel(b.name, t)),
@@ -110,11 +123,19 @@ export function StorageSidebar({
           justify="flex-start"
           variant="subtle"
           color="gray"
+          classNames={{ label: classes.settingsButtonLabel }}
+          title={settingsTooltip}
           leftSection={<Settings size={16} strokeWidth={1.5} aria-hidden="true" />}
           aria-haspopup="dialog"
           onClick={onOpenSettings}
         >
-          {t('settings:title')}
+          <span>{t('settings:title')}</span>
+          {updatePending && (
+            <span
+              className={classes.updateBadge}
+              aria-label={settingsTooltip ?? t('settings:updateBadgeLabel')}
+            />
+          )}
         </Button>
       </footer>
     </aside>
