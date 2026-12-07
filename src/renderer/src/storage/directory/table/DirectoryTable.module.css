@@ -68,7 +68,6 @@
 
 .entries[data-resizing='true'] {
   cursor: col-resize;
-  user-select: none;
 }
 
 .entries td {
@@ -116,7 +115,6 @@
   width: 9px;
   cursor: col-resize;
   touch-action: none;
-  user-select: none;
 }
 
 .resizeHandle::after {
@@ -154,7 +152,6 @@
 
 .entryRow {
   cursor: pointer;
-  user-select: none;
 }
 
 .entryRow[data-disabled='true'] {

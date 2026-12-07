@@ -24,6 +24,7 @@
 
 .versionLine {
   font-variant-numeric: tabular-nums;
+  user-select: text;
 }
 
 .links {

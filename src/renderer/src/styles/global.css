@@ -4,6 +4,7 @@
 
 :root {
   color-scheme: var(--mantine-color-scheme, light dark);
+  user-select: none;
 }
 
 html,
@@ -11,4 +12,10 @@ body,
 #root {
   min-height: 100%;
   margin: 0;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']) {
+  user-select: text;
 }
