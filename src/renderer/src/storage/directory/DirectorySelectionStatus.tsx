@@ -2,11 +2,17 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { formatSize } from '@renderer/format/size';
-import { useStorageWorkspace } from '../storage-workspace-context';
+import { useDirectoryTabs } from '../tabs/directory-tabs-context';
+import type { DirectoryListingStore } from './state/directory-listing-store';
 
 export function DirectorySelectionStatus() {
-  const { selectionSummary } = useStorageWorkspace();
-  const summary = useStore(selectionSummary, (state) => state.summary);
+  const activeListing = useDirectoryTabs((state) => state.activeListingStore);
+  if (!activeListing) return null;
+  return <ActiveDirectorySelectionStatus listingStore={activeListing} />;
+}
+
+function ActiveDirectorySelectionStatus({ listingStore }: { listingStore: DirectoryListingStore }) {
+  const summary = useStore(listingStore, (state) => state.selectionSummary);
   const { t, i18n } = useTranslation('storage');
   const locale = i18n.resolvedLanguage;
   const sizeFormatter = useMemo(

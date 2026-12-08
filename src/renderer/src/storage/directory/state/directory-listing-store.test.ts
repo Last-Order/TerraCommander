@@ -7,7 +7,6 @@ import { DirectoryEffectsStore } from './directory-effects';
 import { createDirectoryListingStore } from './directory-listing-store';
 import * as directoryRows from './directory-rows';
 import { useDirectorySortStore } from './directory-sort';
-import { createSelectionSummaryStore } from './selection-summary';
 
 const parent: EntryRef = { connectionId: 'local', spaceId: 'root', locator: '.' };
 
@@ -58,7 +57,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache,
       directoryEffects: new DirectoryEffectsStore(),
-      selectionSummary: createSelectionSummaryStore(),
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -94,7 +92,6 @@ describe('createDirectoryListingStore', () => {
     });
 
     const cache = new DirectoryCache();
-    const selectionSummary = createSelectionSummaryStore();
     const i18n = await createRendererI18n('en');
     const store = createDirectoryListingStore({
       parent,
@@ -102,7 +99,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache,
       directoryEffects: new DirectoryEffectsStore(),
-      selectionSummary,
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -116,7 +112,7 @@ describe('createDirectoryListingStore', () => {
     store.getState().selectEntry('b', { toggle: true, range: false });
     expect([...store.getState().selectedLocators]).toEqual(['a', 'b']);
     expect(store.getState().activeLocator).toBe('b');
-    expect(selectionSummary.getState().summary).toEqual({
+    expect(store.getState().selectionSummary).toEqual({
       count: 2,
       sizeBytes: 300,
       estimated: false,
@@ -136,14 +132,13 @@ describe('createDirectoryListingStore', () => {
     expect([...store.getState().selectedLocators]).toEqual(['a']);
     expect(store.getState().anchorLocator).toBeNull();
     expect(store.getState().activeLocator).toBeNull();
-    expect(selectionSummary.getState().summary).toEqual({
+    expect(store.getState().selectionSummary).toEqual({
       count: 1,
       sizeBytes: 100,
       estimated: false,
     });
 
     disconnect();
-    expect(selectionSummary.getState().summary).toBeNull();
   });
 
   it('migrates selection atomically on directory rename changes and reacts to optimistic renames, sort, and locale without refetching', async () => {
@@ -154,7 +149,6 @@ describe('createDirectoryListingStore', () => {
     const initial = createEntries([createEntry('a', 'alpha', 10), createEntry('b', 'beta', 20)]);
     cache.save(parent, initial);
     const directoryEffects = new DirectoryEffectsStore();
-    const selectionSummary = createSelectionSummaryStore();
     const i18n = await createRendererI18n('en');
 
     const store = createDirectoryListingStore({
@@ -163,7 +157,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache,
       directoryEffects,
-      selectionSummary,
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -195,7 +188,7 @@ describe('createDirectoryListingStore', () => {
     expect([...store.getState().selectedLocators]).toEqual(['z']);
     expect(store.getState().activeLocator).toBe('z');
     expect(store.getState().selectedEntries.map((entry) => entry.name)).toEqual(['zeta']);
-    expect(selectionSummary.getState().summary).toEqual({
+    expect(store.getState().selectionSummary).toEqual({
       count: 1,
       sizeBytes: 10,
       estimated: false,
@@ -223,7 +216,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache: new DirectoryCache(),
       directoryEffects: new DirectoryEffectsStore(),
-      selectionSummary: createSelectionSummaryStore(),
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -249,7 +241,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache,
       directoryEffects: new DirectoryEffectsStore(),
-      selectionSummary: createSelectionSummaryStore(),
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -282,7 +273,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache,
       directoryEffects: new DirectoryEffectsStore(),
-      selectionSummary: createSelectionSummaryStore(),
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -310,7 +300,6 @@ describe('createDirectoryListingStore', () => {
       version: 0,
       cache,
       directoryEffects: new DirectoryEffectsStore(),
-      selectionSummary: createSelectionSummaryStore(),
       i18n,
       onAuthRequired: vi.fn(),
     });
@@ -335,6 +324,111 @@ describe('createDirectoryListingStore', () => {
       ['a', 2],
     ]);
     expect(indexSpy).toHaveBeenCalledTimes(2);
+
+    disconnect();
+  });
+
+  it('defers row projection while inactive and catches up in a single pass when reactivated', async () => {
+    const buildRowsSpy = vi.spyOn(directoryRows, 'buildDirectoryRows');
+    const cache = new DirectoryCache();
+    cache.save(
+      parent,
+      createEntries([createEntry('a', 'alpha', 10), createEntry('b', 'beta', 20)]),
+    );
+    const directoryEffects = new DirectoryEffectsStore();
+    const i18n = await createRendererI18n('en');
+
+    const store = createDirectoryListingStore({
+      parent,
+      cacheable: true,
+      version: 0,
+      active: false,
+      cache,
+      directoryEffects,
+      i18n,
+      onAuthRequired: vi.fn(),
+    });
+
+    // Inactive hydration skips initial row projection.
+    expect(store.getState().phase).toBe('ready');
+    expect(store.getState().entries.size).toBe(2);
+    expect(store.getState().rows).toEqual([]);
+    expect(buildRowsSpy).not.toHaveBeenCalled();
+
+    const disconnect = store.connect();
+    await Promise.resolve();
+    expect(buildRowsSpy).not.toHaveBeenCalled();
+
+    // Directory changes, optimistic renames, sort, and language updates stay deferred while inactive.
+    store.getState().selectOnly('a');
+    cache.applyChanges([
+      { kind: 'added', parent, entry: createEntry('c', 'gamma', 30) },
+      {
+        kind: 'renamed',
+        parent,
+        previous: createEntry('a').ref,
+        entry: createEntry('z', 'zeta', 10),
+      },
+    ]);
+    directoryEffects.apply({
+      busyEntries: [],
+      renames: [{ parent, entry: createEntry('b').ref, name: 'omega' }],
+    });
+    useDirectorySortStore.getState().toggleSort('name');
+    await i18n.changeLanguage('zh-CN');
+
+    expect(buildRowsSpy).not.toHaveBeenCalled();
+    expect(store.getState().entries.size).toBe(3);
+    expect([...store.getState().selectedLocators]).toEqual(['z']);
+    expect(store.getState().selectionSummary).toEqual({
+      count: 1,
+      sizeBytes: 10,
+      estimated: false,
+    });
+
+    // Activating runs a single projection with the latest entries, optimistic renames, sort, and locale.
+    store.setActive(true);
+    expect(buildRowsSpy).toHaveBeenCalledTimes(1);
+    expect(store.getState().rows.map((row) => row.name)).toEqual(['zeta', 'omega', 'gamma']);
+
+    // Toggling sort away and back while inactive skips redundant work on reactivation.
+    store.setActive(false);
+    useDirectorySortStore.getState().toggleSort('name');
+    useDirectorySortStore.getState().toggleSort('name');
+    expect(buildRowsSpy).toHaveBeenCalledTimes(1);
+
+    store.setActive(true);
+    expect(buildRowsSpy).toHaveBeenCalledTimes(1);
+
+    disconnect();
+  });
+
+  it('clears projected rows on reactivation when all entries were removed while inactive', async () => {
+    const cache = new DirectoryCache();
+    cache.save(parent, createEntries([createEntry('a', 'alpha', 10)]));
+    const i18n = await createRendererI18n('en');
+
+    const store = createDirectoryListingStore({
+      parent,
+      cacheable: true,
+      version: 0,
+      cache,
+      directoryEffects: new DirectoryEffectsStore(),
+      i18n,
+      onAuthRequired: vi.fn(),
+    });
+
+    const disconnect = store.connect();
+    expect(store.getState().rows).toHaveLength(1);
+
+    store.setActive(false);
+    cache.applyChanges([{ kind: 'removed', parent, ref: createEntry('a').ref }]);
+    expect(store.getState().entries.size).toBe(0);
+    expect(store.getState().rows).toHaveLength(1);
+
+    store.setActive(true);
+    expect(store.getState().rows).toEqual([]);
+    expect(store.getState().getRowIndexByLocator().size).toBe(0);
 
     disconnect();
   });

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, nativeImage, session } from 'electron';
 import log from 'electron-log/main';
+import { channels, type WorkspaceCommand } from '@shared/contracts';
 import { fallbackLanguage, type AppLanguage } from '@shared/language';
 import type { UpdateSnapshot } from '@shared/updates';
 import { setApplicationMenu, type UpdateMenuState } from './application-menu';
@@ -44,20 +45,29 @@ function getLanguage(): AppLanguage {
   return languagePreferences?.get().language ?? fallbackLanguage;
 }
 
+function sendWorkspaceCommand(command: WorkspaceCommand): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send(channels.workspaceCommand, command);
+}
+
 function refreshApplicationMenu(): void {
   if (!latestUpdateSnapshot || !updateMenuHandlers) {
-    setApplicationMenu(getLanguage());
+    setApplicationMenu(getLanguage(), undefined, sendWorkspaceCommand);
     return;
   }
   const targetVersion =
     latestUpdateSnapshot.downloadedVersion?.version ??
     latestUpdateSnapshot.availableVersion?.version;
-  setApplicationMenu(getLanguage(), {
-    phase: latestUpdateSnapshot.phase,
-    capability: latestUpdateSnapshot.capability,
-    ...(targetVersion ? { version: targetVersion } : {}),
-    ...updateMenuHandlers,
-  });
+  setApplicationMenu(
+    getLanguage(),
+    {
+      phase: latestUpdateSnapshot.phase,
+      capability: latestUpdateSnapshot.capability,
+      ...(targetVersion ? { version: targetVersion } : {}),
+      ...updateMenuHandlers,
+    },
+    sendWorkspaceCommand,
+  );
 }
 
 async function prepareForQuit(): Promise<void> {

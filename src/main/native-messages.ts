@@ -13,6 +13,9 @@ const en = {
   downloadingUpdate: 'Downloading Update…',
   restartToUpdate: 'Restart to Update',
   updateAvailable: 'Update Available…',
+  newTab: 'New Tab',
+  closeTab: 'Close Tab',
+  closeWindow: 'Close Window',
 };
 
 export const nativeMessages: Record<AppLanguage, typeof en> = {
@@ -30,6 +33,9 @@ export const nativeMessages: Record<AppLanguage, typeof en> = {
     downloadingUpdate: '正在下载更新…',
     restartToUpdate: '重启并更新',
     updateAvailable: '发现新版本…',
+    newTab: '新建标签页',
+    closeTab: '关闭标签页',
+    closeWindow: '关闭窗口',
   },
   ja: {
     startupFailed:
@@ -45,5 +51,8 @@ export const nativeMessages: Record<AppLanguage, typeof en> = {
     downloadingUpdate: 'アップデートをダウンロード中…',
     restartToUpdate: '再起動してアップデート',
     updateAvailable: 'アップデートがあります…',
+    newTab: '新しいタブ',
+    closeTab: 'タブを閉じる',
+    closeWindow: 'ウィンドウを閉じる',
   },
 };

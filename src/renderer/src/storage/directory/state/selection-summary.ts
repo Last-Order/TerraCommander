@@ -1,4 +1,3 @@
-import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Entry } from '@shared/storage';
 
 export interface SelectionSummary {
@@ -8,13 +7,6 @@ export interface SelectionSummary {
   /** True when the selection includes directories or non-directory entries without a known size. */
   estimated: boolean;
 }
-
-export interface SelectionSummaryState {
-  summary: SelectionSummary | null;
-  setSummary: (summary: SelectionSummary | null) => void;
-}
-
-export type SelectionSummaryStore = StoreApi<SelectionSummaryState>;
 
 export function sameSelectionSummary(
   left: SelectionSummary | null,
@@ -62,12 +54,4 @@ export function summarizeSelection(entries: readonly Entry[]): SelectionSummary 
     sizeBytes: hasKnownSize && !overflow ? knownBytes : undefined,
     estimated,
   };
-}
-
-export function createSelectionSummaryStore(): SelectionSummaryStore {
-  return createStore<SelectionSummaryState>((set) => ({
-    summary: null,
-    setSummary: (summary) =>
-      set((state) => (sameSelectionSummary(state.summary, summary) ? state : { summary })),
-  }));
 }

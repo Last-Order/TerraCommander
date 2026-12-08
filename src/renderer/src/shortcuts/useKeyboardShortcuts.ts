@@ -28,6 +28,10 @@ function isEditable(target: EventTarget | null) {
   return editable !== null && editable.getAttribute('contenteditable') !== 'false';
 }
 
+export function hasOpenModal(): boolean {
+  return document.querySelector('[aria-modal="true"], dialog[open]') !== null;
+}
+
 /** Window shortcuts reserve matching keys while disabled, repeating, or behind a modal. */
 export function useKeyboardShortcuts(shortcuts: readonly KeyboardShortcut[]) {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -36,11 +40,7 @@ export function useKeyboardShortcuts(shortcuts: readonly KeyboardShortcut[]) {
     if (!shortcut || (!shortcut.allowInEditable && isEditable(event.target))) return;
 
     event.preventDefault();
-    if (
-      shortcut.enabled === false ||
-      event.repeat ||
-      document.querySelector('[aria-modal="true"], dialog[open]')
-    ) {
+    if (shortcut.enabled === false || event.repeat || hasOpenModal()) {
       return;
     }
     shortcut.onTrigger(event);

@@ -1,12 +1,10 @@
 import { createContext, useContext } from 'react';
 import type { DirectoryCache } from './directory/state/directory-cache';
 import type { DirectoryEffectsStore } from './directory/state/directory-effects';
-import type { SelectionSummaryStore } from './directory/state/selection-summary';
 
 export interface StorageWorkspaceContextValue {
   directoryCache: DirectoryCache;
   directoryEffects: DirectoryEffectsStore;
-  selectionSummary: SelectionSummaryStore;
   onAuthRequired: () => void;
   reauthorize: (connectionId: string) => void;
 }

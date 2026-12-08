@@ -3,6 +3,7 @@ import {
   ClipboardPaste,
   Copy,
   Download,
+  FolderOpen,
   FolderPlus,
   Info,
   RefreshCw,
@@ -11,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ContextMenu } from '@renderer/components/ContextMenu';
 import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
 import type { EntryCapabilities } from '../state/entry-capabilities';
@@ -27,6 +29,7 @@ export interface DirectoryBlankActions {
 }
 
 interface DirectoryEntryActions {
+  onOpenInNewTab?: (() => void) | undefined;
   onCopy: () => void;
   onCut: () => void;
   onDownload: () => void;
@@ -102,11 +105,22 @@ function DirectoryEntryMenuItems({
 }: DirectoryEntryMenuItemsProps) {
   const { t } = useTranslation('storage');
   const { canCopy, canCut, canDownload, canRename, canDelete } = capabilities;
-  const { onCopy, onCut, onDownload, onRename, onInformation, onDelete } = actions;
+  const { onOpenInNewTab, onCopy, onCut, onDownload, onRename, onInformation, onDelete } = actions;
   const selectionBusy = useSelectionBusy(selectedEntries);
 
   return (
     <>
+      {onOpenInNewTab && (
+        <>
+          <Menu.Item
+            leftSection={<FolderOpen size={16} strokeWidth={1.5} aria-hidden="true" />}
+            onClick={onOpenInNewTab}
+          >
+            {t('openInNewTab')}
+          </Menu.Item>
+          <Menu.Divider />
+        </>
+      )}
       {canCopy && (
         <Menu.Item
           aria-keyshortcuts="Control+C"
@@ -187,40 +201,15 @@ export function DirectoryContextMenu({
   onClose,
 }: DirectoryContextMenuProps) {
   return (
-    <Menu
-      opened={menu !== null}
-      onChange={(opened) => {
-        if (!opened) onClose();
-      }}
-      position="bottom-start"
-      floatingStrategy="fixed"
-      hideDetached={false}
-      preventPositionChangeWhenVisible={false}
-      transitionProps={{ duration: 0 }}
-    >
-      <Menu.Target>
-        <div
-          key={menu ? `${menu.kind}:${menu.x}:${menu.y}` : 'closed'}
-          style={{
-            position: 'fixed',
-            left: menu?.x ?? 0,
-            top: menu?.y ?? 0,
-            width: 0,
-            height: 0,
-            pointerEvents: 'none',
-          }}
+    <ContextMenu position={menu} anchorKey={menu?.kind} onClose={onClose}>
+      {menu?.kind === 'entry' && (
+        <DirectoryEntryMenuItems
+          selectedEntries={selectedEntries}
+          capabilities={capabilities}
+          actions={entryActions}
         />
-      </Menu.Target>
-      <Menu.Dropdown>
-        {menu?.kind === 'entry' && (
-          <DirectoryEntryMenuItems
-            selectedEntries={selectedEntries}
-            capabilities={capabilities}
-            actions={entryActions}
-          />
-        )}
-        {menu?.kind === 'blank' && <DirectoryBlankMenuItems actions={blankActions} />}
-      </Menu.Dropdown>
-    </Menu>
+      )}
+      {menu?.kind === 'blank' && <DirectoryBlankMenuItems actions={blankActions} />}
+    </ContextMenu>
   );
 }

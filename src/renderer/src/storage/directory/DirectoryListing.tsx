@@ -1,5 +1,5 @@
 import { VisuallyHidden } from '@mantine/core';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entry } from '@shared/storage';
 import { DirectoryContextMenu } from './actions/DirectoryContextMenu';
@@ -28,16 +28,28 @@ function isDirectoryBlankTarget(target: EventTarget | null): boolean {
 }
 
 interface ListingProps {
+  initialScrollTop: number;
+  onSaveScrollTop: (scrollTop: number) => void;
   onOpen: (entry: Entry) => void;
+  onOpenInNewTab: (entry: Entry, activate: boolean) => void;
   onNavigateUp?: (() => void) | undefined;
   children: ReactNode;
 }
 
-export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProps) {
+export function DirectoryListing({
+  initialScrollTop,
+  onSaveScrollTop,
+  onOpen,
+  onOpenInNewTab,
+  onNavigateUp,
+  children,
+}: ListingProps) {
   const { t } = useTranslation('storage');
   const { provider } = useCurrentDirectory();
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const [initialScrollOffset] = useState(initialScrollTop);
+  const restoredScrollRef = useRef(initialScrollOffset <= 0);
 
   const listingStore = useDirectoryListingStore();
   const phase = useDirectoryListing((state) => state.phase);
@@ -125,6 +137,23 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
 
   const centeredState = (error && entries.size === 0) || (!error && snapshot?.size === 0);
 
+  useLayoutEffect(() => {
+    if (!scrollElement || restoredScrollRef.current || snapshot === undefined) return;
+    scrollElement.scrollTo({ top: initialScrollOffset, behavior: 'instant' });
+    restoredScrollRef.current = true;
+  }, [scrollElement, snapshot, initialScrollOffset]);
+
+  const singleDirectory =
+    selectedEntries.length === 1 && selectedEntries[0]?.kind === 'directory'
+      ? selectedEntries[0]
+      : undefined;
+  const openSelectedInNewTab = singleDirectory
+    ? () => {
+        menu.closeMenu();
+        onOpenInNewTab(singleDirectory, true);
+      }
+    : undefined;
+
   return (
     <>
       <DirectoryToolbar actions={commands.blankActions} upload={upload} moreButton={moreButton}>
@@ -145,6 +174,10 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
               : classes.directoryContents
           }
           aria-busy={loadingWithoutEntries}
+          onScroll={(event) => {
+            if (!restoredScrollRef.current) return;
+            onSaveScrollTop(event.currentTarget.scrollTop);
+          }}
           onClick={(event) => {
             if (event.ctrlKey || event.shiftKey || event.metaKey) return;
             if (!isDirectoryBlankTarget(event.target)) return;
@@ -173,6 +206,7 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
               externalDropTargetLocator={upload.dropTargetFolderLocator}
               onContextMenu={menu.showEntryMenu}
               onOpen={onOpen}
+              onOpenInNewTab={onOpenInNewTab}
             />
           )}
         </div>
@@ -182,6 +216,7 @@ export function DirectoryListing({ onOpen, onNavigateUp, children }: ListingProp
         selectedEntries={selectedEntries}
         capabilities={capabilities}
         entryActions={{
+          onOpenInNewTab: openSelectedInNewTab,
           onCopy: commands.copySelection,
           onCut: commands.cutSelection,
           onDownload: modals.showDownload,

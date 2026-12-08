@@ -11,6 +11,14 @@ const api: DesktopApi = {
   },
   getAppInfo: () => ipcRenderer.invoke(channels.getAppInfo),
   openExternalLink: (link) => ipcRenderer.invoke(channels.openExternalLink, link),
+  onWorkspaceCommand: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, command: Parameters<typeof listener>[0]) =>
+      listener(command);
+    ipcRenderer.on(channels.workspaceCommand, handler);
+    return () => {
+      ipcRenderer.removeListener(channels.workspaceCommand, handler);
+    };
+  },
   language: {
     get: () => ipcRenderer.invoke(channels.getLanguage),
     set: (preference) => ipcRenderer.invoke(channels.setLanguage, preference),

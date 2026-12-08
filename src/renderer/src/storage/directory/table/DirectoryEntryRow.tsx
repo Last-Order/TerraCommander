@@ -30,6 +30,7 @@ interface DirectoryEntryRowProps extends DirectoryRow {
   measure: ((element: HTMLTableRowElement | null) => void) | undefined;
   onContextMenu: (entry: Entry, position: DirectoryContextMenuPosition) => void;
   onOpen: (entry: Entry) => void;
+  onOpenInNewTab: (entry: Entry, activate: boolean) => void;
   onDragStart: (index: number, event: DragEvent<HTMLTableRowElement>) => void;
 }
 
@@ -49,6 +50,7 @@ export const DirectoryEntryRow = memo(function DirectoryEntryRow({
   measure,
   onContextMenu,
   onOpen,
+  onOpenInNewTab,
   onDragStart,
 }: DirectoryEntryRowProps) {
   const { locator } = entry.ref;
@@ -98,6 +100,23 @@ export const DirectoryEntryRow = memo(function DirectoryEntryRow({
         event.preventDefault();
         onContextMenu(entry, { x: event.clientX, y: event.clientY });
       }}
+      onMouseDown={
+        isDirectory
+          ? (event) => {
+              if (event.button === 1) event.preventDefault();
+            }
+          : undefined
+      }
+      onAuxClick={
+        isDirectory
+          ? (event) => {
+              if (event.button === 1) {
+                event.preventDefault();
+                onOpenInNewTab(entry, false);
+              }
+            }
+          : undefined
+      }
       onDoubleClick={
         isDirectory
           ? (event) => {

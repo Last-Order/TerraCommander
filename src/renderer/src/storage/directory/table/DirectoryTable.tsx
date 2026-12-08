@@ -88,6 +88,7 @@ interface DirectoryTableProps {
   externalDropTargetLocator: string | null;
   onContextMenu: (entry: Entry, position: DirectoryContextMenuPosition) => void;
   onOpen: (entry: Entry) => void;
+  onOpenInNewTab: (entry: Entry, activate: boolean) => void;
 }
 
 export function DirectoryTable({
@@ -99,6 +100,7 @@ export function DirectoryTable({
   externalDropTargetLocator,
   onContextMenu,
   onOpen,
+  onOpenInNewTab,
 }: DirectoryTableProps) {
   const { t, i18n } = useTranslation('storage');
   const listingStore = useDirectoryListingStore();
@@ -188,6 +190,7 @@ export function DirectoryTable({
       measure={enabled ? virtualizer.measureElement : undefined}
       onContextMenu={onContextMenu}
       onOpen={onOpen}
+      onOpenInNewTab={onOpenInNewTab}
       onDragStart={drag.onRowDragStart}
     />
   );

@@ -1,5 +1,6 @@
 import { Menu, shell, type MenuItemConstructorOptions } from 'electron';
 import log from 'electron-log/main';
+import type { WorkspaceCommand } from '@shared/contracts';
 import type { AppLanguage } from '@shared/language';
 import type { UpdateCapability, UpdatePhase } from '@shared/updates';
 import { nativeMessages } from './native-messages';
@@ -94,10 +95,14 @@ const localizedMenuLabels: Partial<Record<AppLanguage, ReadonlyMap<string, strin
   ja: japaneseLabels,
 };
 
+const closeWindowMenuId = 'close-window';
+
 function localizeMenu(menu: Menu, labels: ReadonlyMap<string, string>): void {
   for (const item of menu.items) {
-    const label = labels.get(item.role?.toLowerCase() ?? '');
-    if (label) item.label = label;
+    if (item.id !== closeWindowMenuId) {
+      const label = labels.get(item.role?.toLowerCase() ?? '');
+      if (label) item.label = label;
+    }
     if (item.submenu) localizeMenu(item.submenu, labels);
   }
 }
@@ -140,13 +145,18 @@ function buildUpdateMenuItem(
   };
 }
 
-export function setApplicationMenu(language: AppLanguage, updateMenu?: UpdateMenuState): void {
+export function setApplicationMenu(
+  language: AppLanguage,
+  updateMenu?: UpdateMenuState,
+  onWorkspaceCommand?: (command: WorkspaceCommand) => void,
+): void {
+  const messages = nativeMessages[language];
   const helpSubmenu: MenuItemConstructorOptions[] = [];
   if (updateMenu && updateMenu.capability !== 'unsupported') {
     helpSubmenu.push(buildUpdateMenuItem(language, updateMenu), { type: 'separator' });
   }
   helpSubmenu.push({
-    label: nativeMessages[language].learnMore,
+    label: messages.learnMore,
     click() {
       void shell.openExternal('https://electronjs.org').catch(() => {
         log.warn('Could not open the help link');
@@ -154,11 +164,45 @@ export function setApplicationMenu(language: AppLanguage, updateMenu?: UpdateMen
     },
   });
 
+  const closeWindowMenuItem: MenuItemConstructorOptions = {
+    id: closeWindowMenuId,
+    label: messages.closeWindow,
+    role: 'close',
+    accelerator: 'CmdOrCtrl+Shift+W',
+  };
+
+  const fileSubmenu: MenuItemConstructorOptions[] = [
+    {
+      label: messages.newTab,
+      accelerator: 'CmdOrCtrl+T',
+      click() {
+        onWorkspaceCommand?.('new-tab');
+      },
+    },
+    {
+      label: messages.closeTab,
+      accelerator: 'CmdOrCtrl+W',
+      click() {
+        onWorkspaceCommand?.('close-tab');
+      },
+    },
+    { type: 'separator' },
+    process.platform === 'darwin' ? closeWindowMenuItem : { role: 'quit' },
+  ];
+
+  const windowMenu: MenuItemConstructorOptions =
+    process.platform === 'darwin'
+      ? { role: 'windowMenu' }
+      : {
+          role: 'windowMenu',
+          submenu: [{ role: 'minimize' }, closeWindowMenuItem],
+        };
+
   const template: MenuItemConstructorOptions[] = [
-    { role: 'fileMenu' },
+    { role: 'fileMenu', submenu: fileSubmenu },
     { role: 'editMenu' },
     { role: 'viewMenu' },
-    { role: 'windowMenu' },
+    windowMenu,
     {
       role: 'help',
       submenu: helpSubmenu,

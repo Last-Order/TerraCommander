@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Entry } from '@shared/storage';
-import { createSelectionSummaryStore, summarizeSelection } from './selection-summary';
+import { sameSelectionSummary, summarizeSelection } from './selection-summary';
 
 function createEntry(locator: string, kind: Entry['kind'], size?: number): Entry {
   return {
@@ -71,23 +71,21 @@ describe('summarizeSelection', () => {
   });
 });
 
-describe('createSelectionSummaryStore', () => {
-  it('skips notifications when summary values are unchanged', () => {
-    const store = createSelectionSummaryStore();
-    const listener = vi.fn();
-    store.subscribe(listener);
-
-    store.getState().setSummary(null);
-    expect(listener).not.toHaveBeenCalled();
-
-    store.getState().setSummary({ count: 2, sizeBytes: 500, estimated: false });
-    expect(listener).toHaveBeenCalledTimes(1);
-
-    store.getState().setSummary({ count: 2, sizeBytes: 500, estimated: false });
-    expect(listener).toHaveBeenCalledTimes(1);
-
-    store.getState().setSummary({ count: 2, sizeBytes: 500, estimated: true });
-    expect(listener).toHaveBeenCalledTimes(2);
-    expect(store.getState().summary).toEqual({ count: 2, sizeBytes: 500, estimated: true });
+describe('sameSelectionSummary', () => {
+  it('compares summary values structurally', () => {
+    expect(sameSelectionSummary(null, null)).toBe(true);
+    expect(
+      sameSelectionSummary(
+        { count: 2, sizeBytes: 500, estimated: false },
+        { count: 2, sizeBytes: 500, estimated: false },
+      ),
+    ).toBe(true);
+    expect(
+      sameSelectionSummary(
+        { count: 2, sizeBytes: 500, estimated: false },
+        { count: 2, sizeBytes: 500, estimated: true },
+      ),
+    ).toBe(false);
+    expect(sameSelectionSummary(null, { count: 1, sizeBytes: 10, estimated: false })).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
+import { useStore } from 'zustand';
 import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import type { Space } from '@shared/storage';
 import type { StorageConnectionSummary } from '@shared/storage-browser';
@@ -15,15 +16,19 @@ import { DirectoryPane, EmptyDirectoryPane } from './directory/DirectoryPane';
 import { DirectorySelectionStatus } from './directory/DirectorySelectionStatus';
 import { DirectoryCache } from './directory/state/directory-cache';
 import { DirectoryEffectsStore } from './directory/state/directory-effects';
-import { createSelectionSummaryStore } from './directory/state/selection-summary';
 import { errorKey, resultOf } from './storage-client';
 import { formatStorageLabel } from './storage-labels';
 import { StorageWorkspaceContext } from './storage-workspace-context';
+import { DirectoryTabsContext } from './tabs/directory-tabs-context';
+import { createDirectoryTabsStore } from './tabs/directory-tabs-store';
+import { DirectoryTabBar } from './tabs/DirectoryTabBar';
+import { useTabShortcuts } from './tabs/useTabShortcuts';
 import { StorageTaskClient } from './tasks/storage-task-client';
 import { presentStorageTask, presentStorageTaskGroup } from './tasks/storage-task-presenter';
 import { StorageTaskQueueContext } from './tasks/storage-task-queue-context';
 import classes from './StorageWorkspace.module.css';
 
+const connectionsListKey = 'storage/connections';
 const connectionsErrorNotification = 'storage-connections-error';
 
 export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => void }) {
@@ -31,10 +36,31 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
   const { t: tStorage } = useTranslation('storage');
   const { mutate: mutateGlobal } = useSWRConfig();
   const hasConnections = useRef(false);
+  const [directoryCache] = useState(() => new DirectoryCache());
+  const [directoryEffects] = useState(() => new DirectoryEffectsStore());
+
+  const refresh = useCallback(() => {
+    void mutateGlobal(connectionsListKey);
+  }, [mutateGlobal]);
+
+  const [tabsStore] = useState(() =>
+    createDirectoryTabsStore({
+      cache: directoryCache,
+      directoryEffects,
+      i18n,
+      onAuthRequired: refresh,
+    }),
+  );
+  useEffect(() => tabsStore.connect(), [tabsStore]);
+  useTabShortcuts(tabsStore);
+
   const { data, isLoading, isValidating, error, mutate } = useSWR(
-    'storage/connections',
+    connectionsListKey,
     () => resultOf(window.desktop.storage.listConnections()),
     {
+      onSuccess: (nextConnections) => {
+        tabsStore.getState().reconcileConnections(nextConnections);
+      },
       onError: (failure) => {
         if (hasConnections.current) {
           notifications.show({
@@ -55,14 +81,7 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
     null,
   );
   const [removingBusy, setRemovingBusy] = useState(false);
-  const [location, setLocation] = useState<{ space: Space; generation: number } | null>(null);
-  const [directoryCache] = useState(() => new DirectoryCache());
-  const [directoryEffects] = useState(() => new DirectoryEffectsStore());
-  const [selectionSummary] = useState(() => createSelectionSummaryStore());
 
-  const refresh = useCallback(() => {
-    void mutate();
-  }, [mutate]);
   const reauthorize = useCallback(
     (connectionId: string) => {
       const connection = data?.find(({ id }) => id === connectionId);
@@ -74,12 +93,19 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
     () => ({
       directoryCache,
       directoryEffects,
-      selectionSummary,
       onAuthRequired: refresh,
       reauthorize,
     }),
-    [directoryCache, directoryEffects, selectionSummary, refresh, reauthorize],
+    [directoryCache, directoryEffects, refresh, reauthorize],
   );
+
+  const activeTab = useStore(tabsStore, (state) =>
+    state.activeTabId !== null
+      ? (state.tabs.find((tab) => tab.id === state.activeTabId) ?? null)
+      : null,
+  );
+  const activeListingStore = useStore(tabsStore, (state) => state.activeListingStore);
+
   const [queue] = useState(
     () => new StorageTaskClient({ directoryCache, directoryEffects, onAuthRequired: refresh }),
   );
@@ -102,8 +128,8 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
     try {
       const target = removingConnection;
       await resultOf(window.desktop.storage.removeConnection(target.id));
+      tabsStore.getState().closeConnectionTabs(target.id);
       directoryCache.invalidateConnection(target.id);
-      setLocation((previous) => (previous?.space.connectionId === target.id ? null : previous));
       setRemovingConnection(null);
       void mutate();
       void mutateGlobal(CREDENTIALS_LIST_KEY);
@@ -122,97 +148,118 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
     } finally {
       setRemovingBusy(false);
     }
-  }, [removingConnection, directoryCache, mutate, mutateGlobal, t, tStorage]);
+  }, [removingConnection, directoryCache, tabsStore, mutate, mutateGlobal, t, tStorage]);
+
+  const handleOpenSpace = useCallback(
+    (space: Space) => {
+      tabsStore.getState().openSpace(space);
+    },
+    [tabsStore],
+  );
+
+  const handleOpenSpaceInNewTab = useCallback(
+    (space: Space, activate: boolean) => {
+      tabsStore.getState().openSpace(space, { inNewTab: true, activate });
+    },
+    [tabsStore],
+  );
+
+  const activeLocation = activeTab?.location ?? null;
 
   return (
     <StorageWorkspaceContext.Provider value={workspace}>
-      <StorageTaskQueueContext.Provider value={queue}>
-        <div className={classes.workspace}>
-          <StorageSidebar
-            connections={connections}
-            activeSpace={location?.space ?? null}
-            loading={isLoading}
-            error={!isValidating && error && connections.length === 0 ? t(errorKey(error)) : null}
-            onOpenSettings={onOpenSettings}
-            onRetry={refresh}
-            onAdd={() => setDialog({ kind: 'add' })}
-            onManage={(connection) => setDialog({ kind: 'manage', connection })}
-            onReauthorize={(connection) => setDialog({ kind: 'reauthorize', connection })}
-            onRemove={(connection) => setRemovingConnection(connection)}
-            onOpen={(space) =>
-              setLocation((previous) => ({ space, generation: (previous?.generation ?? 0) + 1 }))
-            }
-          />
-          <TaskQueueDock
-            queue={queue}
-            presentTask={presentStorageTask}
-            presentGroup={presentStorageTaskGroup}
-            translateMessage={translateTaskMessage}
-            status={<DirectorySelectionStatus />}
-          >
-            {location ? (
-              <DirectoryPane
-                key={location.generation}
-                space={location.space}
-                provider={
-                  connections.find((connection) => connection.id === location.space.connectionId)
-                    ?.provider ?? 'local'
-                }
-              />
-            ) : (
-              <EmptyDirectoryPane />
-            )}
-          </TaskQueueDock>
-          {dialog && (
-            <StorageSetupModal
-              intent={dialog}
-              onClose={() => setDialog(null)}
-              onChanged={refresh}
-              onAuthorized={(id) => {
-                refresh();
-                directoryCache.invalidateConnection(id);
-              }}
+      <DirectoryTabsContext.Provider value={tabsStore}>
+        <StorageTaskQueueContext.Provider value={queue}>
+          <div className={classes.workspace}>
+            <StorageSidebar
+              connections={connections}
+              activeSpace={activeLocation?.space ?? null}
+              loading={isLoading}
+              error={!isValidating && error && connections.length === 0 ? t(errorKey(error)) : null}
+              onOpenSettings={onOpenSettings}
+              onRetry={refresh}
+              onAdd={() => setDialog({ kind: 'add' })}
+              onManage={(connection) => setDialog({ kind: 'manage', connection })}
+              onReauthorize={(connection) => setDialog({ kind: 'reauthorize', connection })}
+              onRemove={(connection) => setRemovingConnection(connection)}
+              onOpen={handleOpenSpace}
+              onOpenInNewTab={handleOpenSpaceInNewTab}
             />
-          )}
-          {removingConnection && (
-            <AppDialog
-              opened
-              variant="compact"
-              onClose={() => {
-                if (!removingBusy) setRemovingConnection(null);
-              }}
-              title={t('storage:removeConnectionTitle')}
+            <TaskQueueDock
+              queue={queue}
+              presentTask={presentStorageTask}
+              presentGroup={presentStorageTaskGroup}
+              translateMessage={translateTaskMessage}
+              status={<DirectorySelectionStatus />}
             >
-              <AppDialogContent
-                footer={
-                  <>
-                    <Button
-                      variant="default"
-                      disabled={removingBusy}
-                      onClick={() => setRemovingConnection(null)}
-                    >
-                      {t('common:cancel')}
-                    </Button>
-                    <Button
-                      color="red"
-                      loading={removingBusy}
-                      onClick={() => void confirmRemoveConnection()}
-                    >
-                      {t('storage:removeConnection')}
-                    </Button>
-                  </>
-                }
+              <DirectoryTabBar connections={connections} />
+              {activeTab && activeLocation && activeListingStore ? (
+                <DirectoryPane
+                  tabId={activeTab.id}
+                  navigationRevision={activeTab.navigationRevision}
+                  location={activeLocation}
+                  provider={
+                    connections.find(
+                      (connection) => connection.id === activeLocation.space.connectionId,
+                    )?.provider ?? 'local'
+                  }
+                  listingStore={activeListingStore}
+                />
+              ) : (
+                <EmptyDirectoryPane tabId={activeTab?.id} />
+              )}
+            </TaskQueueDock>
+            {dialog && (
+              <StorageSetupModal
+                intent={dialog}
+                onClose={() => setDialog(null)}
+                onChanged={refresh}
+                onAuthorized={(id) => {
+                  refresh();
+                  directoryCache.invalidateConnection(id);
+                }}
+              />
+            )}
+            {removingConnection && (
+              <AppDialog
+                opened
+                variant="compact"
+                onClose={() => {
+                  if (!removingBusy) setRemovingConnection(null);
+                }}
+                title={t('storage:removeConnectionTitle')}
               >
-                <Text size="sm">
-                  {t('storage:removeConnectionConfirmation', {
-                    name: formatStorageLabel(removingConnection.name, tStorage),
-                  })}
-                </Text>
-              </AppDialogContent>
-            </AppDialog>
-          )}
-        </div>
-      </StorageTaskQueueContext.Provider>
+                <AppDialogContent
+                  footer={
+                    <>
+                      <Button
+                        variant="default"
+                        disabled={removingBusy}
+                        onClick={() => setRemovingConnection(null)}
+                      >
+                        {t('common:cancel')}
+                      </Button>
+                      <Button
+                        color="red"
+                        loading={removingBusy}
+                        onClick={() => void confirmRemoveConnection()}
+                      >
+                        {t('storage:removeConnection')}
+                      </Button>
+                    </>
+                  }
+                >
+                  <Text size="sm">
+                    {t('storage:removeConnectionConfirmation', {
+                      name: formatStorageLabel(removingConnection.name, tStorage),
+                    })}
+                  </Text>
+                </AppDialogContent>
+              </AppDialog>
+            )}
+          </div>
+        </StorageTaskQueueContext.Provider>
+      </DirectoryTabsContext.Provider>
     </StorageWorkspaceContext.Provider>
   );
 }

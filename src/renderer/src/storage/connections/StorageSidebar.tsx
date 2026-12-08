@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Cloud,
   Ellipsis,
+  FolderOpen,
   HardDrive,
   Monitor,
   Plus,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ContextMenu, type ContextMenuPosition } from '@renderer/components/ContextMenu';
 import { useUpdateSnapshot } from '@renderer/updates/update-context';
 import type { Space } from '@shared/storage';
 import type { StorageConnectionSummary, StorageProvider } from '@shared/storage-browser';
@@ -38,6 +40,12 @@ interface SidebarProps {
   onReauthorize: (connection: StorageConnectionSummary) => void;
   onRemove: (connection: StorageConnectionSummary) => void;
   onOpen: (space: Space) => void;
+  onOpenInNewTab: (space: Space, activate: boolean) => void;
+}
+
+interface SpaceContextMenuState extends ContextMenuPosition {
+  connectionId: string;
+  spaceId: string;
 }
 
 export function StorageSidebar({
@@ -52,8 +60,10 @@ export function StorageSidebar({
   onReauthorize,
   onRemove,
   onOpen,
+  onOpenInNewTab,
 }: SidebarProps) {
   const { t, i18n } = useTranslation(['storage', 'common', 'settings']);
+  const [spaceMenu, setSpaceMenu] = useState<SpaceContextMenuState | null>(null);
   const updateSnapshot = useUpdateSnapshot();
   const updatePending = updateSnapshot ? hasPendingUpdate(updateSnapshot) : false;
   const pendingVersion =
@@ -70,6 +80,16 @@ export function StorageSidebar({
     compare(formatStorageLabel(a.name, t), formatStorageLabel(b.name, t)),
   );
   const showSkeleton = loading && !error && connections.length === 0;
+  let activeSpaceMenu: (SpaceContextMenuState & { space: Space }) | null = null;
+  if (spaceMenu) {
+    const connection = connections.find(
+      (candidate) => candidate.id === spaceMenu.connectionId && !candidate.needsAuthorization,
+    );
+    const space = connection?.spaces.find((candidate) => candidate.id === spaceMenu.spaceId);
+    if (space) {
+      activeSpaceMenu = { ...spaceMenu, space };
+    }
+  }
 
   return (
     <aside className={classes.sidebar}>
@@ -113,9 +133,33 @@ export function StorageSidebar({
             onReauthorize={onReauthorize}
             onRemove={onRemove}
             onOpen={onOpen}
+            onOpenInNewTab={onOpenInNewTab}
+            onSpaceContextMenu={(space, position) =>
+              setSpaceMenu({ connectionId: space.connectionId, spaceId: space.id, ...position })
+            }
           />
         ))}
       </nav>
+      <ContextMenu
+        position={activeSpaceMenu}
+        anchorKey={
+          activeSpaceMenu ? `${activeSpaceMenu.connectionId}:${activeSpaceMenu.spaceId}` : undefined
+        }
+        onClose={() => setSpaceMenu(null)}
+      >
+        {activeSpaceMenu && (
+          <Menu.Item
+            leftSection={<FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" />}
+            onClick={() => {
+              const target = activeSpaceMenu.space;
+              setSpaceMenu(null);
+              onOpenInNewTab(target, true);
+            }}
+          >
+            {t('openInNewTab')}
+          </Menu.Item>
+        )}
+      </ContextMenu>
       <footer className={classes.sidebarFooter}>
         <Button
           size="compact-sm"
@@ -149,6 +193,8 @@ interface GroupProps {
   onReauthorize: SidebarProps['onReauthorize'];
   onRemove: SidebarProps['onRemove'];
   onOpen: SidebarProps['onOpen'];
+  onOpenInNewTab: SidebarProps['onOpenInNewTab'];
+  onSpaceContextMenu: (space: Space, position: { x: number; y: number }) => void;
 }
 
 function ConnectionGroup({
@@ -158,6 +204,8 @@ function ConnectionGroup({
   onReauthorize,
   onRemove,
   onOpen,
+  onOpenInNewTab,
+  onSpaceContextMenu,
 }: GroupProps) {
   const { t } = useTranslation('storage');
   const [expanded, setExpanded] = useState(true);
@@ -269,7 +317,27 @@ function ConnectionGroup({
                     ? 'location'
                     : undefined
                 }
-                onClick={() => onOpen(space)}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey) {
+                    onOpenInNewTab(space, !event.shiftKey);
+                  } else {
+                    onOpen(space);
+                  }
+                }}
+                onMouseDown={(event) => {
+                  if (event.button === 1) event.preventDefault();
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1 && !connection.needsAuthorization) {
+                    event.preventDefault();
+                    onOpenInNewTab(space, false);
+                  }
+                }}
+                onContextMenu={(event) => {
+                  if (connection.needsAuthorization) return;
+                  event.preventDefault();
+                  onSpaceContextMenu(space, { x: event.clientX, y: event.clientY });
+                }}
               >
                 <HardDrive size={16} strokeWidth={1.5} aria-hidden="true" />
                 <span>{label}</span>

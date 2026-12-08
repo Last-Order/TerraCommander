@@ -56,13 +56,17 @@ export const channels = {
   dismissUpdateNotice: 'updates:dismiss-notice',
   openReleasePage: 'updates:open-release-page',
   updateEvent: 'updates:event',
+  workspaceCommand: 'app:workspace-command',
 } as const;
+
+export type WorkspaceCommand = 'new-tab' | 'close-tab';
 
 export { externalLinks, type AppInfo, type ExternalLink } from './app-info';
 
 export interface DesktopApi {
   getAppInfo: () => Promise<BrowserResult<AppInfo>>;
   openExternalLink: (link: ExternalLink) => Promise<BrowserResult<void>>;
+  onWorkspaceCommand: (listener: (command: WorkspaceCommand) => void) => () => void;
   language: {
     get(): Promise<BrowserResult<LanguageSettings>>;
     set(preference: LanguagePreference): Promise<BrowserResult<LanguageSettings>>;

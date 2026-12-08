@@ -40,7 +40,6 @@ import {
   sameSelectionSummary,
   summarizeSelection,
   type SelectionSummary,
-  type SelectionSummaryStore,
 } from './selection-summary';
 
 const directoryLoadErrorNotification = 'directory-load-error';
@@ -51,9 +50,9 @@ export interface DirectoryListingStoreOptions {
   parent: EntryRef;
   cacheable: boolean;
   version: number;
+  active?: boolean;
   cache: DirectoryCache;
   directoryEffects: DirectoryEffectsStore;
-  selectionSummary: SelectionSummaryStore;
   i18n: I18nInstance;
   onAuthRequired: () => void;
 }
@@ -82,6 +81,7 @@ export interface DirectoryListingState {
 
 export interface DirectoryListingStore extends StoreApi<DirectoryListingState> {
   connect: () => () => void;
+  setActive: (active: boolean) => void;
   subscribeViewportRequests: (listener: (command: DirectoryViewportCommand) => void) => () => void;
 }
 
@@ -163,11 +163,17 @@ function selectionChanged(
   );
 }
 
+function sameSort(left: DirectorySort | null, right: DirectorySort | null): boolean {
+  if (left === right) return true;
+  if (left === null || right === null) return false;
+  return left.field === right.field && left.direction === right.direction;
+}
+
 function sameProjectionInputs(left: RowProjectionInputs, right: RowProjectionInputs): boolean {
   return (
     left.entries === right.entries &&
     left.optimisticNames === right.optimisticNames &&
-    left.sort === right.sort &&
+    sameSort(left.sort, right.sort) &&
     left.locale === right.locale
   );
 }
@@ -176,9 +182,9 @@ export function createDirectoryListingStore({
   parent,
   cacheable,
   version,
+  active = true,
   cache,
   directoryEffects,
-  selectionSummary,
   i18n,
   onAuthRequired,
 }: DirectoryListingStoreOptions): DirectoryListingStore {
@@ -189,6 +195,7 @@ export function createDirectoryListingStore({
   const initialSnapshot = cachedEntries;
 
   let connected = false;
+  let isActive = active;
   let currentRequest: { additions: Map<string, Entry> } | null = null;
   let lastPrunedEntries: DirectoryEntries | undefined =
     initialPhase === 'ready' ? initialEntries : undefined;
@@ -198,20 +205,21 @@ export function createDirectoryListingStore({
   let sort = useDirectorySortStore.getState().sort;
   let locale = i18n.resolvedLanguage;
 
-  let lastProjectionInputs: RowProjectionInputs = {
+  const initialInputs: RowProjectionInputs = {
     entries: initialEntries,
     optimisticNames,
     sort: initialSnapshot !== undefined ? sort : null,
     locale,
   };
+  let lastProjectionInputs: RowProjectionInputs | null = isActive ? initialInputs : null;
   const initialRows =
-    initialEntries.size === 0
+    !isActive || initialEntries.size === 0
       ? emptyRows
       : buildDirectoryRows(
-          lastProjectionInputs.entries,
-          lastProjectionInputs.optimisticNames,
-          lastProjectionInputs.sort,
-          lastProjectionInputs.locale,
+          initialInputs.entries,
+          initialInputs.optimisticNames,
+          initialInputs.sort,
+          initialInputs.locale,
         );
 
   const projectRows = (
@@ -225,7 +233,9 @@ export function createDirectoryListingStore({
       sort: snapshot !== undefined ? sort : null,
       locale,
     };
-    if (sameProjectionInputs(lastProjectionInputs, nextInputs)) return null;
+    if (lastProjectionInputs !== null && sameProjectionInputs(lastProjectionInputs, nextInputs)) {
+      return null;
+    }
     lastProjectionInputs = nextInputs;
     if (entries.size === 0) {
       if (state.rows.length === 0) return null;
@@ -302,7 +312,7 @@ export function createDirectoryListingStore({
         state.entries !== next.entries ||
         state.snapshot !== next.snapshot ||
         state.error !== next.error;
-      const rowsPatch = projectRows(state, next.entries, next.snapshot);
+      const rowsPatch = isActive ? projectRows(state, next.entries, next.snapshot) : null;
       const selectionPatch = buildSelectionPatch(state, next.entries, nextSelection);
 
       if (!listingChanged && !rowsPatch && Object.keys(selectionPatch).length === 0) {
@@ -317,17 +327,22 @@ export function createDirectoryListingStore({
     });
   };
 
-  const syncProjection = () => {
-    const nextOptimisticNames = directoryEffects.getDirectoryRenames(parent);
-    const nextSort = useDirectorySortStore.getState().sort;
-    const nextLocale = i18n.resolvedLanguage;
-    if (nextOptimisticNames === optimisticNames && nextSort === sort && nextLocale === locale) {
-      return;
-    }
-    optimisticNames = nextOptimisticNames;
-    sort = nextSort;
-    locale = nextLocale;
+  const flushProjection = () => {
+    optimisticNames = directoryEffects.getDirectoryRenames(parent);
+    sort = useDirectorySortStore.getState().sort;
+    locale = i18n.resolvedLanguage;
     store.setState((state) => projectRows(state, state.entries, state.snapshot) ?? state);
+  };
+
+  const syncProjection = () => {
+    if (!isActive) return;
+    flushProjection();
+  };
+
+  const setActive = (nextActive: boolean) => {
+    if (isActive === nextActive) return;
+    isActive = nextActive;
+    if (isActive) flushProjection();
   };
 
   const load = async (previous?: DirectoryEntries) => {
@@ -581,25 +596,19 @@ export function createDirectoryListingStore({
   };
 
   const connect = (): (() => void) => {
-    let active = true;
+    let disposed = false;
     connected = true;
 
     const unsubscribeDirectory = cache.subscribeDirectoryChanges(parent, handleDirectoryChanges);
     const unsubscribeRenames = directoryEffects.subscribeDirectoryRenames(parent, syncProjection);
     const unsubscribeSort = useDirectorySortStore.subscribe(syncProjection);
     i18n.on('languageChanged', syncProjection);
-    const unsubscribeSummary = store.subscribe((state, previous) => {
-      if (state.selectionSummary !== previous.selectionSummary) {
-        selectionSummary.getState().setSummary(state.selectionSummary);
-      }
-    });
 
     syncProjection();
-    selectionSummary.getState().setSummary(store.getState().selectionSummary);
 
     // Defer IPC until React has settled the mount, including the development Strict Mode remount.
     queueMicrotask(() => {
-      if (!active || !connected || cache.version(parent.connectionId) !== version) return;
+      if (disposed || !connected || cache.version(parent.connectionId) !== version) return;
       const cached = cacheable ? cache.get(parent) : undefined;
       if (cached) {
         applyListing({
@@ -614,17 +623,15 @@ export function createDirectoryListingStore({
     });
 
     return () => {
-      active = false;
+      disposed = true;
       connected = false;
       currentRequest = null;
       unsubscribeDirectory();
       unsubscribeRenames();
       unsubscribeSort();
       i18n.off('languageChanged', syncProjection);
-      unsubscribeSummary();
-      selectionSummary.getState().setSummary(null);
     };
   };
 
-  return Object.assign(store, { connect, subscribeViewportRequests });
+  return Object.assign(store, { connect, setActive, subscribeViewportRequests });
 }

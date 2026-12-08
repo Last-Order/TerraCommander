@@ -1,101 +1,62 @@
 import { ChevronRight, FolderOpen } from 'lucide-react';
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  entryKey,
-  type Capabilities,
-  type EntryRef,
-  type Space,
-  type StorageLabel,
-} from '@shared/storage';
+import type { Entry } from '@shared/storage';
 import type { StorageProvider } from '@shared/storage-browser';
 import { formatStorageLabel } from '../storage-labels';
-import { useStorageWorkspace } from '../storage-workspace-context';
+import { useDirectoryTabsStore } from '../tabs/directory-tabs-context';
+import type { TabDirectoryLocation } from '../tabs/directory-tabs-store';
 import {
   createCurrentDirectoryValue,
   CurrentDirectoryContext,
-  useCurrentDirectory,
   type CurrentDirectoryContextValue,
 } from './current-directory-context';
 import { DirectoryListing } from './DirectoryListing';
 import { DirectoryListingContext } from './state/directory-listing-context';
-import { createDirectoryListingStore } from './state/directory-listing-store';
+import type { DirectoryListingStore } from './state/directory-listing-store';
 import classes from './DirectoryPane.module.css';
 
-function DirectoryListingProvider({
-  cacheable,
-  version,
-  children,
-}: {
-  cacheable: boolean;
-  version: number;
-  children: ReactNode;
-}) {
-  const { i18n } = useTranslation('storage');
-  const { directoryCache, directoryEffects, selectionSummary, onAuthRequired } =
-    useStorageWorkspace();
-  const { ref: parent } = useCurrentDirectory();
-  const [listingStore] = useState(() =>
-    createDirectoryListingStore({
-      parent,
-      cacheable,
-      version,
-      cache: directoryCache,
-      directoryEffects,
-      selectionSummary,
-      i18n,
-      onAuthRequired,
-    }),
-  );
-
-  useEffect(() => listingStore.connect(), [listingStore]);
-
-  return (
-    <DirectoryListingContext.Provider value={listingStore}>
-      {children}
-    </DirectoryListingContext.Provider>
-  );
-}
-
-interface Location {
-  ref: EntryRef;
-  name: StorageLabel;
-  capabilities?: Capabilities;
-}
-
 interface DirectoryProps {
-  space: Space;
+  tabId: string;
+  navigationRevision: number;
+  location: TabDirectoryLocation;
   provider: StorageProvider;
+  listingStore: DirectoryListingStore;
 }
 
-export function DirectoryPane({ space, provider }: DirectoryProps) {
+export function DirectoryPane({
+  tabId,
+  navigationRevision,
+  location,
+  provider,
+  listingStore,
+}: DirectoryProps) {
   const { t } = useTranslation('storage');
-  const { directoryCache: cache } = useStorageWorkspace();
-  const [trail, setTrail] = useState<Location[]>([{ ref: space.root, name: space.name }]);
+  const tabsStore = useDirectoryTabsStore();
+  const { space, trail } = location;
   const current = trail.at(-1) ?? { ref: space.root, name: space.name };
-  const version = useSyncExternalStore(cache.subscribe, () => cache.version(space.connectionId));
 
-  useLayoutEffect(
-    () =>
-      cache.subscribeRenames(({ previous, entry }) => {
-        if (entry.kind !== 'directory') return;
-        setTrail((locations) => {
-          const index = locations.findIndex(({ ref }) => entryKey(ref) === entryKey(previous));
-          if (index < 0) return locations;
-          const updated = [...locations];
-          updated[index] = entry;
-          return previous.locator === entry.ref.locator ? updated : updated.slice(0, index + 1);
-        });
-      }),
-    [cache],
+  const handleSaveScrollTop = useCallback(
+    (scrollTop: number) => {
+      tabsStore.setScrollTop(tabId, scrollTop);
+    },
+    [tabId, tabsStore],
   );
+  const handleOpen = useCallback(
+    (entry: Entry) => {
+      tabsStore.getState().openDirectory(entry);
+    },
+    [tabsStore],
+  );
+  const handleOpenInNewTab = useCallback(
+    (entry: Entry, activate: boolean) => {
+      tabsStore.getState().openDirectory(entry, { inNewTab: true, activate });
+    },
+    [tabsStore],
+  );
+  const handleNavigateUp = useCallback(() => {
+    tabsStore.getState().navigateUp();
+  }, [tabsStore]);
 
   const currentDirectory = useMemo<CurrentDirectoryContextValue>(
     () =>
@@ -109,24 +70,26 @@ export function DirectoryPane({ space, provider }: DirectoryProps) {
     [current.ref, current.capabilities, provider, trail, t],
   );
 
-  const navigateUp =
-    trail.length > 1 ? () => setTrail((locations) => locations.slice(0, -1)) : undefined;
-
   return (
-    <main className={classes.directory}>
+    <main
+      id="directory-tabpanel"
+      role="tabpanel"
+      aria-labelledby={`directory-tab-${tabId}`}
+      className={classes.directory}
+    >
       <CurrentDirectoryContext.Provider value={currentDirectory}>
-        <DirectoryListingProvider
-          key={`${entryKey(current.ref)}:${version}:${trail.length === 1 ? 'root' : 'nested'}`}
-          cacheable={trail.length === 1}
-          version={version}
-        >
+        <DirectoryListingContext.Provider value={listingStore}>
           <DirectoryListing
-            onOpen={(entry) => setTrail([...trail, entry])}
-            onNavigateUp={navigateUp}
+            key={`${tabId}:${navigationRevision}`}
+            initialScrollTop={tabsStore.getScrollTop(tabId)}
+            onSaveScrollTop={handleSaveScrollTop}
+            onOpen={handleOpen}
+            onOpenInNewTab={handleOpenInNewTab}
+            onNavigateUp={trail.length > 1 ? handleNavigateUp : undefined}
           >
             <nav className={classes.breadcrumbs} aria-label={t('currentDirectory')}>
-              {trail.map((location, index) => {
-                const name = formatStorageLabel(location.name, t);
+              {trail.map((item, index) => {
+                const name = formatStorageLabel(item.name, t);
                 return (
                   <div className={classes.crumb} key={index}>
                     {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
@@ -137,7 +100,7 @@ export function DirectoryPane({ space, provider }: DirectoryProps) {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setTrail(trail.slice(0, index + 1))}
+                        onClick={() => tabsStore.getState().navigateToTrailIndex(index)}
                         title={name}
                       >
                         {name}
@@ -148,16 +111,21 @@ export function DirectoryPane({ space, provider }: DirectoryProps) {
               })}
             </nav>
           </DirectoryListing>
-        </DirectoryListingProvider>
+        </DirectoryListingContext.Provider>
       </CurrentDirectoryContext.Provider>
     </main>
   );
 }
 
-export function EmptyDirectoryPane() {
+export function EmptyDirectoryPane({ tabId }: { tabId?: string | undefined }) {
   const { t } = useTranslation('storage');
   return (
-    <main className={classes.emptyDirectory}>
+    <main
+      id={tabId ? 'directory-tabpanel' : undefined}
+      role={tabId ? 'tabpanel' : undefined}
+      aria-labelledby={tabId ? `directory-tab-${tabId}` : undefined}
+      className={classes.emptyDirectory}
+    >
       <FolderOpen size={32} strokeWidth={1.5} aria-hidden="true" />
       <h1>{t('chooseSpace')}</h1>
       <p>{t('chooseSpaceHint')}</p>
