@@ -114,6 +114,7 @@ export const ja = {
     googleGuideTitle: 'デスクトップ OAuth クライアントの取得方法',
     googleGuideSteps:
       'Google Cloud Console で Google Drive API を有効にし、種類が「デスクトップ アプリ（Desktop app）」の OAuth クライアントを作成して JSON ファイルをダウンロードし、上からインポートしてください。',
+    googleGuideLink: '図解ステップガイドを開く',
     unused: '未使用',
     usedByCount: '{{count}} 件の接続で使用中',
     usedByCountPlural: '{{count}} 件の接続で使用中',

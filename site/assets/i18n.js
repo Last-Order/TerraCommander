@@ -12,6 +12,9 @@
       'meta.termsTitle': 'Terms of Service — TerraCommander',
       'meta.termsDesc':
         'Terms of Service for TerraCommander, an open-source local-first desktop file manager.',
+      'meta.guideTitle': 'Google Drive OAuth Setup Guide — TerraCommander',
+      'meta.guideDesc':
+        'Step-by-step illustrated guide to creating a Google Cloud Desktop OAuth client ID and secret for TerraCommander.',
       'nav.privacy': 'Privacy',
       'nav.terms': 'Terms',
       'home.heroTitle': 'One quiet workspace for local and cloud files.',
@@ -149,6 +152,120 @@
         'We may update these Terms of Service from time to time. Updated terms take effect when published on this page with a revised update date.',
       'terms.s8ContactBefore': 'If you have questions about these terms, please open an issue on ',
       'terms.s8ContactAfter': '.',
+      'guide.backHome': 'Back to Home',
+      'guide.title': 'Google Drive OAuth Setup Guide',
+      'guide.subtitle':
+        'Create your own Google Cloud Desktop OAuth Client ID and Client Secret in about 3 minutes, then import the JSON file directly into TerraCommander.',
+      'guide.chipTime': '~3 minutes',
+      'guide.chipFree': 'Free · No billing required',
+      'guide.chipLocal': 'Stored locally & encrypted',
+      'guide.flow1': 'Create project',
+      'guide.flow2': 'Enable Drive API',
+      'guide.flow3': 'Consent & test user',
+      'guide.flow4': 'Desktop OAuth JSON',
+      'guide.flow5': 'Import & authorize',
+      'guide.s1Title': 'Create a Google Cloud Project',
+      'guide.s1Action': 'Open New Project',
+      'guide.s1Item1':
+        'Sign in to Google Cloud Console with your Google account (no credit card or billing account is needed).',
+      'guide.s1Item2':
+        'Enter a recognizable Project name such as TerraCommander, leave Organization as default, and click Create.',
+      'guide.s1Item3':
+        'Wait a few seconds for creation to finish, and make sure the new project is selected in the top-left project switcher.',
+      'guide.m1Title': 'New Project',
+      'guide.m1ProjectLabel': 'Project name',
+      'guide.m1Create': 'Create',
+      'guide.m1Callout': '← Click Create, then select this project',
+      'guide.m1Caption': 'Create a dedicated project for TerraCommander in Google Cloud Console.',
+      'guide.s2Title': 'Enable Google Drive API',
+      'guide.s2Action': 'Open Drive API Page',
+      'guide.s2Item1':
+        'Open the Google Drive API page above (or go to APIs & Services → Library and search for “Google Drive API”).',
+      'guide.s2Item2':
+        'Confirm your TerraCommander project is selected at the top bar, then click Enable.',
+      'guide.m2Meta': 'Google Enterprise API · drive.googleapis.com',
+      'guide.m2Enable': 'Enable',
+      'guide.m2Callout': '← Enable for this project',
+      'guide.m2Caption':
+        'Enable Google Drive API so your OAuth client can browse and transfer Drive files.',
+      'guide.s3Title': 'Configure Consent Screen & Add Test User',
+      'guide.s3Action': 'Open Google Auth Platform',
+      'guide.s3Item1':
+        'In Google Auth Platform → Overview (formerly OAuth consent screen), click Get Started.',
+      'guide.s3Item2':
+        'Enter an App name (e.g. TerraCommander) and your email as User support email, select External for Audience (or Internal for Google Workspace organizations), fill in Contact Information, agree to the policy, and click Create.',
+      'guide.s3Item3Before': 'Open the Audience tab in the left sidebar (or jump directly to ',
+      'guide.s3AudienceLink': 'Audience',
+      'guide.s3Item3After':
+        '), scroll to Test users, click + Add users, and add every Google account email you want to connect in TerraCommander.',
+      'guide.m3NavOverview': 'Overview',
+      'guide.m3NavBranding': 'Branding',
+      'guide.m3NavAudience': 'Audience',
+      'guide.m3NavClients': 'Clients',
+      'guide.m3Status': 'Status: Testing',
+      'guide.m3Audience': 'User type: External',
+      'guide.m3TestUsersTitle': 'Test users',
+      'guide.m3AddUsers': '+ Add users',
+      'guide.m3Callout': '← Required! Add your Gmail here',
+      'guide.m3Added': 'Added',
+      'guide.m3Caption': 'While in Testing status, only listed Test users are allowed to sign in.',
+      'guide.s3Warn':
+        'Skipping Test users is the most common cause of “Error 403: access_denied”. In Testing mode, no Google verification is required, and refresh tokens expire after 7 days (you can reauthorize in one click, or click Publish App in Audience if you prefer long-lived tokens for personal use).',
+      'guide.s4Title': 'Create Desktop OAuth Client & Download JSON',
+      'guide.s4Action': 'Open Clients Page',
+      'guide.s4Item1':
+        'Go to Google Auth Platform → Clients (or APIs & Services → Credentials) and click + Create client.',
+      'guide.s4Item2':
+        'Under Application type, you MUST choose Desktop app (do not choose Web application).',
+      'guide.s4Item3': 'Enter a name such as TerraCommander Desktop and click Create.',
+      'guide.s4Item4':
+        'In the “OAuth client created” popup, click Download JSON to save the credential file (you can also copy Client ID and Client Secret directly).',
+      'guide.m4LeftTitle': 'Create OAuth client ID',
+      'guide.m4TypeLabel': 'Application type',
+      'guide.m4TypeWeb': 'Web application',
+      'guide.m4TypeDesktop': 'Desktop app',
+      'guide.m4NameLabel': 'Name',
+      'guide.m4Create': 'Create',
+      'guide.m4RightTitle': 'OAuth client created',
+      'guide.m4DownloadJson': 'Download JSON',
+      'guide.m4Callout': '← Save this .json file',
+      'guide.m4Caption':
+        'Choose “Desktop app” as the application type, then download the generated JSON file.',
+      'guide.s5Title': 'Import into TerraCommander & Authorize',
+      'guide.s5Item1':
+        'Return to TerraCommander’s New credential dialog (Settings → Credentials → Add credential, or inside Add storage → Google Drive).',
+      'guide.s5Item2':
+        'Click Import from file and select the downloaded JSON file. Client ID, Client Secret, and credential name will be filled in automatically.',
+      'guide.s5Item3':
+        'Click Create to save the credential, then click Authorize in browser when connecting your Google Drive account.',
+      'guide.s5Item4':
+        'If Google displays “Google hasn’t verified this app” (expected for your own private project), click Advanced → Go to TerraCommander (unsafe), then click Continue.',
+      'guide.m5WindowTitle': 'TerraCommander · New credential',
+      'guide.m5ImportBtn': 'Import from file',
+      'guide.m5NameLabel': 'Credential name',
+      'guide.m5WarnTitle': 'Google hasn’t verified this app',
+      'guide.m5WarnBody':
+        'This screen is normal because you are authorizing your own private Google Cloud project.',
+      'guide.m5WarnStep1': 'Advanced',
+      'guide.m5WarnStep2': 'Go to TerraCommander (unsafe)',
+      'guide.m5WarnStep3': 'Continue',
+      'guide.m5Caption':
+        'Import the JSON in TerraCommander, then complete authorization in your browser.',
+      'guide.faqTitle': 'Troubleshooting & FAQ',
+      'guide.faq1Q': 'Error 403: access_denied during sign-in?',
+      'guide.faq1A':
+        'Open Google Auth Platform → Audience and make sure the Google account you are signing in with is added under Test users.',
+      'guide.faq2Q': 'JSON import says the file is invalid?',
+      'guide.faq2A':
+        'Check that the OAuth client type is Desktop app (its JSON contains an “installed” section). Web application JSON files are not compatible with desktop loopback sign-in.',
+      'guide.faq3Q': 'Does Google Cloud charge any fees?',
+      'guide.faq3A':
+        'No. Creating a project, enabling Google Drive API, and using an OAuth client for personal Drive access is free and does not require a billing account.',
+      'guide.faq4Q': 'Where are my credentials stored?',
+      'guide.faq4ABefore':
+        'Your Client Secret and OAuth refresh tokens are encrypted by your operating system and stored locally on your device only. See our ',
+      'guide.faq4PrivacyLink': 'Privacy Policy',
+      'guide.faq4AAfter': '.',
     },
     'zh-CN': {
       'meta.homeTitle': 'TerraCommander — 极简本地与云端桌面文件管理器',
@@ -158,6 +275,9 @@
       'meta.privacyDesc': 'TerraCommander 开源本地优先桌面文件管理器的隐私政策说明。',
       'meta.termsTitle': '服务条款 — TerraCommander',
       'meta.termsDesc': 'TerraCommander 开源本地优先桌面文件管理器的服务条款说明。',
+      'meta.guideTitle': 'Google Drive OAuth 配置指南 — TerraCommander',
+      'meta.guideDesc':
+        '图文分步指南：在 Google Cloud 创建桌面端 OAuth Client ID 与 Client Secret，并导入 TerraCommander。',
       'nav.privacy': '隐私政策',
       'nav.terms': '服务条款',
       'home.heroTitle': '在一个安静的桌面空间，统一管理本地与云端文件。',
@@ -288,6 +408,114 @@
         '我们可能会不时更新本服务条款。更新后的条款自在本页面发布并更新日期之时起生效。',
       'terms.s8ContactBefore': '如对本服务条款有任何疑问，请通过 ',
       'terms.s8ContactAfter': ' 提交反馈。',
+      'guide.backHome': '返回首页',
+      'guide.title': 'Google Drive OAuth 配置指南',
+      'guide.subtitle':
+        '约 3 分钟即可在 Google Cloud 创建你自己的桌面端 OAuth Client ID 与 Client Secret，并直接导入 TerraCommander。',
+      'guide.chipTime': '约 3 分钟',
+      'guide.chipFree': '免费 · 无需绑卡结算',
+      'guide.chipLocal': '仅保存在本机并由系统加密',
+      'guide.flow1': '创建项目',
+      'guide.flow2': '启用 Drive API',
+      'guide.flow3': '同意屏幕与测试用户',
+      'guide.flow4': '创建桌面端 JSON',
+      'guide.flow5': '导入并完成授权',
+      'guide.s1Title': '创建 Google Cloud 项目',
+      'guide.s1Action': '打开新建项目页面',
+      'guide.s1Item1':
+        '使用你的 Google 账号登录 Google Cloud Console（个人使用完全免费，不需要绑定信用卡或开通结算账号）。',
+      'guide.s1Item2':
+        '填写一个好记的项目名称（例如 TerraCommander），组织保持默认即可，点击“创建（Create）”。',
+      'guide.s1Item3': '等待几秒完成创建，并确认页面左上角的项目选择器已经切换到刚创建的项目。',
+      'guide.m1Title': '新建项目（New Project）',
+      'guide.m1ProjectLabel': '项目名称（Project name）',
+      'guide.m1Create': '创建（Create）',
+      'guide.m1Callout': '← 点击创建，并确保顶部已选中该项目',
+      'guide.m1Caption': '在 Google Cloud Console 中为 TerraCommander 创建一个专属项目。',
+      'guide.s2Title': '启用 Google Drive API',
+      'guide.s2Action': '打开 Drive API 页面',
+      'guide.s2Item1':
+        '直接点击右侧按钮打开 Google Drive API 页面（或前往“API 和服务 → 库”，搜索 “Google Drive API”）。',
+      'guide.s2Item2': '确认顶部项目选择器为你的 TerraCommander 项目，点击“启用（Enable）”。',
+      'guide.m2Meta': 'Google Enterprise API · drive.googleapis.com',
+      'guide.m2Enable': '启用（Enable）',
+      'guide.m2Callout': '← 为当前项目启用 Drive API',
+      'guide.m2Caption': '启用 Google Drive API 后，OAuth 客户端才能访问与传输云端硬盘文件。',
+      'guide.s3Title': '配置同意屏幕并添加测试用户',
+      'guide.s3Action': '打开 Google Auth Platform',
+      'guide.s3Item1':
+        '进入“Google Auth Platform → 概览（Overview）”（旧版入口为“API 和服务 → OAuth 同意屏幕”），点击“开始使用（Get Started）”。',
+      'guide.s3Item2':
+        '填写应用名称（如 TerraCommander）和用户支持电子邮件；目标对象（Audience）选择“外部（External）”（Google Workspace 组织内部可选“内部”）；填写联系信息、勾选政策并点击“创建”。',
+      'guide.s3Item3Before': '在左侧菜单点击“目标对象（Audience）”（或直接前往 ',
+      'guide.s3AudienceLink': '目标对象页面',
+      'guide.s3Item3After':
+        '），找到“测试用户（Test users）”，点击“+ Add users”，把你打算在 TerraCommander 登录的 Google 账号邮箱添加进去并保存。',
+      'guide.m3NavOverview': '概览 Overview',
+      'guide.m3NavBranding': '品牌 Branding',
+      'guide.m3NavAudience': '目标对象 Audience',
+      'guide.m3NavClients': '客户端 Clients',
+      'guide.m3Status': '状态：测试中（Testing）',
+      'guide.m3Audience': '类型：外部（External）',
+      'guide.m3TestUsersTitle': '测试用户（Test users）',
+      'guide.m3AddUsers': '+ Add users',
+      'guide.m3Callout': '← 必做！在此添加你的 Gmail',
+      'guide.m3Added': '已添加',
+      'guide.m3Caption': '应用处于“测试中（Testing）”状态时，只有列表里的测试用户才能授权登录。',
+      'guide.s3Warn':
+        '忘记添加测试用户是导致 “Error 403: access_denied” 最常见的原因。测试模式下无需提交 Google 审核，但授权令牌每 7 天会过期（到期后在 TerraCommander 一键重新授权即可；如希望长期有效，也可在“目标对象”里点击“发布应用”转为生产状态供自用）。',
+      'guide.s4Title': '创建桌面端 OAuth 客户端并下载 JSON',
+      'guide.s4Action': '打开客户端页面',
+      'guide.s4Item1':
+        '前往“Google Auth Platform → 客户端（Clients）”（或“API 和服务 → 凭据”），点击“+ 创建客户端（Create client）”。',
+      'guide.s4Item2':
+        '“应用类型（Application type）”务必选择“桌面应用（Desktop app）”（不要选 Web 应用）。',
+      'guide.s4Item3': '填写名称（例如 TerraCommander Desktop），点击“创建（Create）”。',
+      'guide.s4Item4':
+        '在创建成功弹窗中点击“下载 JSON（Download JSON）”保存凭据文件（也可以直接复制 Client ID 和 Client Secret）。',
+      'guide.m4LeftTitle': '创建 OAuth 客户端 ID',
+      'guide.m4TypeLabel': '应用类型（Application type）',
+      'guide.m4TypeWeb': 'Web 应用（请勿选择）',
+      'guide.m4TypeDesktop': '桌面应用（Desktop app）',
+      'guide.m4NameLabel': '名称（Name）',
+      'guide.m4Create': '创建（Create）',
+      'guide.m4RightTitle': '已创建 OAuth 客户端',
+      'guide.m4DownloadJson': '下载 JSON',
+      'guide.m4Callout': '← 保存这个 .json 文件',
+      'guide.m4Caption': '应用类型必须选择“桌面应用（Desktop app）”，创建后下载 JSON 凭据文件。',
+      'guide.s5Title': '导入 TerraCommander 并完成授权',
+      'guide.s5Item1':
+        '回到 TerraCommander 的“新增凭据”窗口（设置 → 凭据 → 新增凭据，或在侧栏“添加存储 → Google Drive”引导中进入）。',
+      'guide.s5Item2':
+        '点击右上角“从文件导入”，选择刚下载的 JSON 文件，系统会自动填好 Client ID、Client Secret 和凭据名称。',
+      'guide.s5Item3': '点击“创建”保存凭据，接着在添加 Google Drive 连接时点击“在浏览器中授权”。',
+      'guide.s5Item4':
+        '如果浏览器提示“Google 尚未验证此应用”（因为是你自己创建的私有项目，属正常现象），点击“高级（Advanced）→ 转至 TerraCommander（不安全）”，然后点击“继续（Continue）”即可。',
+      'guide.m5WindowTitle': 'TerraCommander · 新增凭据',
+      'guide.m5ImportBtn': '从文件导入',
+      'guide.m5NameLabel': '凭据名称',
+      'guide.m5WarnTitle': 'Google 尚未验证此应用',
+      'guide.m5WarnBody':
+        '由于你授权的是自己创建的私有 Google Cloud 项目，出现此提示属于正常情况。',
+      'guide.m5WarnStep1': '高级（Advanced）',
+      'guide.m5WarnStep2': '转至 TerraCommander（不安全）',
+      'guide.m5WarnStep3': '继续（Continue）',
+      'guide.m5Caption': '在 TerraCommander 中导入 JSON 文件，随后在浏览器内确认授权即可。',
+      'guide.faqTitle': '常见问题排查',
+      'guide.faq1Q': '授权登录时出现 Error 403: access_denied？',
+      'guide.faq1A':
+        '请前往 Google Auth Platform → 目标对象（Audience），确认你正在登录的 Google 账号邮箱已经添加到“测试用户（Test users）”列表中。',
+      'guide.faq2Q': '导入 JSON 时提示文件无效？',
+      'guide.faq2A':
+        '请检查创建的 OAuth 客户端类型是否为“桌面应用（Desktop app）”（对应 JSON 根节点应为 "installed"）。Web 应用（"web"）类型的 JSON 无法用于桌面端回调授权。',
+      'guide.faq3Q': 'Google Cloud 会产生费用吗？',
+      'guide.faq3A':
+        '不会。创建项目、启用 Google Drive API 以及个人通过 OAuth 访问自己的 Google Drive 均完全免费，也不需要绑定结算方式。',
+      'guide.faq4Q': '我的 Client Secret 和授权凭据安全吗？',
+      'guide.faq4ABefore':
+        '你创建的客户端仅归属于你的个人 Google Cloud 项目；Client Secret 与刷新令牌均通过操作系统加密后仅保存在本机。详情见 ',
+      'guide.faq4PrivacyLink': '隐私政策',
+      'guide.faq4AAfter': '。',
     },
     ja: {
       'meta.homeTitle':
@@ -300,6 +528,9 @@
       'meta.termsTitle': '利用規約 — TerraCommander',
       'meta.termsDesc':
         'オープンソースのローカルファースト・デスクトップファイルマネージャー TerraCommander の利用規約です。',
+      'meta.guideTitle': 'Google Drive OAuth 設定ガイド — TerraCommander',
+      'meta.guideDesc':
+        'TerraCommander 用の Google Cloud デスクトップ OAuth クライアント ID とシークレットを作成する図解ステップガイドです。',
       'nav.privacy': 'プライバシー',
       'nav.terms': '利用規約',
       'home.heroTitle': 'ローカルもクラウドも、ひとつの静かなワークスペースで。',
@@ -437,6 +668,122 @@
         '本利用規約は随時更新される場合があります。更新後の規約は、改訂された更新日とともに本ページに公開された時点で効力を生じます。',
       'terms.s8ContactBefore': '本規約に関するご質問がある場合は、',
       'terms.s8ContactAfter': ' に Issue を作成してお知らせください。',
+      'guide.backHome': 'ホームに戻る',
+      'guide.title': 'Google Drive OAuth 設定ガイド',
+      'guide.subtitle':
+        '約 3 分で自分専用の Google Cloud デスクトップ OAuth クライアント ID とシークレットを作成し、JSON ファイルを TerraCommander へインポートできます。',
+      'guide.chipTime': '所要時間 約 3 分',
+      'guide.chipFree': '無料 · 請求先アカウント不要',
+      'guide.chipLocal': 'ローカルに暗号化して保存',
+      'guide.flow1': 'プロジェクト作成',
+      'guide.flow2': 'Drive API を有効化',
+      'guide.flow3': '同意画面とテストユーザー',
+      'guide.flow4': 'デスクトップ OAuth JSON',
+      'guide.flow5': 'インポートと認証',
+      'guide.s1Title': 'Google Cloud プロジェクトを作成する',
+      'guide.s1Action': '新規プロジェクトを開く',
+      'guide.s1Item1':
+        'Google アカウントで Google Cloud Console にログインします（個人利用は無料で、クレジットカードや請求先アカウントは不要です）。',
+      'guide.s1Item2':
+        'プロジェクト名に分かりやすい名前（例：TerraCommander）を入力し、組織は既定のまま「作成（Create）」をクリックします。',
+      'guide.s1Item3':
+        '数秒待って作成が完了したら、画面左上のプロジェクト選択メニューで新しいプロジェクトが選択されていることを確認します。',
+      'guide.m1Title': '新しいプロジェクト（New Project）',
+      'guide.m1ProjectLabel': 'プロジェクト名（Project name）',
+      'guide.m1Create': '作成（Create）',
+      'guide.m1Callout': '← 作成をクリックし、このプロジェクトを選択',
+      'guide.m1Caption': 'Google Cloud Console で TerraCommander 専用のプロジェクトを作成します。',
+      'guide.s2Title': 'Google Drive API を有効にする',
+      'guide.s2Action': 'Drive API ページを開く',
+      'guide.s2Item1':
+        '右のボタンから Google Drive API ページを開きます（または「API とサービス → ライブラリ」から “Google Drive API” を検索）。',
+      'guide.s2Item2':
+        '上部バーで TerraCommander プロジェクトが選択されていることを確認し、「有効にする（Enable）」をクリックします。',
+      'guide.m2Meta': 'Google Enterprise API · drive.googleapis.com',
+      'guide.m2Enable': '有効にする（Enable）',
+      'guide.m2Callout': '← このプロジェクトで有効化',
+      'guide.m2Caption':
+        'Google Drive API を有効にすると、OAuth クライアントからファイルの参照や転送が可能になります。',
+      'guide.s3Title': '同意画面を設定し、テストユーザーを追加する',
+      'guide.s3Action': 'Google Auth Platform を開く',
+      'guide.s3Item1':
+        '「Google Auth Platform → 概要（Overview）」（旧：API とサービス → OAuth 同意画面）を開き、「開始（Get Started）」をクリックします。',
+      'guide.s3Item2':
+        'アプリ名（例：TerraCommander）とユーザーサポートメールを入力し、対象（Audience）は「外部（External）」（Google Workspace 組織内のみなら「内部」）を選択します。連絡先情報を入力し、ポリシーに同意して「作成」をクリックします。',
+      'guide.s3Item3Before': '左メニューの「対象（Audience）」（または直接 ',
+      'guide.s3AudienceLink': '対象ページ',
+      'guide.s3Item3After':
+        '）を開き、「テストユーザー（Test users）」の「+ Add users」から TerraCommander に接続したい Google アカウントのメールアドレスを追加して保存します。',
+      'guide.m3NavOverview': '概要 Overview',
+      'guide.m3NavBranding': 'ブランディング Branding',
+      'guide.m3NavAudience': '対象 Audience',
+      'guide.m3NavClients': 'クライアント Clients',
+      'guide.m3Status': 'ステータス：テスト（Testing）',
+      'guide.m3Audience': '種類：外部（External）',
+      'guide.m3TestUsersTitle': 'テストユーザー（Test users）',
+      'guide.m3AddUsers': '+ Add users',
+      'guide.m3Callout': '← 必須！自分の Gmail を追加',
+      'guide.m3Added': '追加済み',
+      'guide.m3Caption':
+        'テスト（Testing）ステータスでは、ここに登録したテストユーザーのみサインインできます。',
+      'guide.s3Warn':
+        'テストユーザーの追加漏れは「Error 403: access_denied」の最も多い原因です。テストモードでは Google の審査は不要ですが、リフレッシュトークンは 7 日間で期限切れになります（ワンクリックで再認証可能。個人利用で長期有効にしたい場合は「対象」から「アプリを公開」を選択することもできます）。',
+      'guide.s4Title': 'デスクトップ OAuth クライアントを作成し JSON を保存する',
+      'guide.s4Action': 'クライアントページを開く',
+      'guide.s4Item1':
+        '「Google Auth Platform → クライアント（Clients）」（または「API とサービス → 認証情報」）を開き、「+ クライアントを作成（Create client）」をクリックします。',
+      'guide.s4Item2':
+        'アプリケーションの種類（Application type）は必ず「デスクトップ アプリ（Desktop app）」を選択してください（ウェブアプリケーションは選ばないでください）。',
+      'guide.s4Item3':
+        '名前（例：TerraCommander Desktop）を入力して「作成（Create）」をクリックします。',
+      'guide.s4Item4':
+        '作成完了ダイアログで「JSON をダウンロード（Download JSON）」をクリックしてファイルを保存します（Client ID と Client Secret を直接コピーすることもできます）。',
+      'guide.m4LeftTitle': 'OAuth クライアント ID の作成',
+      'guide.m4TypeLabel': 'アプリケーションの種類',
+      'guide.m4TypeWeb': 'ウェブ アプリケーション（選択不可）',
+      'guide.m4TypeDesktop': 'デスクトップ アプリ（Desktop app）',
+      'guide.m4NameLabel': '名前（Name）',
+      'guide.m4Create': '作成（Create）',
+      'guide.m4RightTitle': 'OAuth クライアントを作成しました',
+      'guide.m4DownloadJson': 'JSON をダウンロード',
+      'guide.m4Callout': '← この .json ファイルを保存',
+      'guide.m4Caption':
+        '種類は「デスクトップ アプリ（Desktop app）」を選び、生成された JSON ファイルを保存します。',
+      'guide.s5Title': 'TerraCommander にインポートして認証する',
+      'guide.s5Item1':
+        'TerraCommander の「新しい認証情報」ダイアログ（設定 → 認証情報 → 認証情報を追加、またはストレージを追加 → Google Drive）に戻ります。',
+      'guide.s5Item2':
+        '「ファイルからインポート」をクリックして先ほど保存した JSON ファイルを選択すると、Client ID・Client Secret・認証情報名が自動入力されます。',
+      'guide.s5Item3':
+        '「作成」をクリックして保存し、Google Drive 接続の追加画面で「ブラウザで認証」をクリックします。',
+      'guide.s5Item4':
+        'ブラウザに「このアプリは Google で確認されていません」と表示された場合（個人のプライベートプロジェクトでは正常です）、「詳細（Advanced）→ TerraCommander（安全ではないページ）に移動」をクリックし、「続行（Continue）」を押します。',
+      'guide.m5WindowTitle': 'TerraCommander · 新しい認証情報',
+      'guide.m5ImportBtn': 'ファイルからインポート',
+      'guide.m5NameLabel': '認証情報名',
+      'guide.m5WarnTitle': 'このアプリは Google で確認されていません',
+      'guide.m5WarnBody':
+        '自分専用の Google Cloud プロジェクトを認証しているため、この画面が表示されるのは正常です。',
+      'guide.m5WarnStep1': '詳細（Advanced）',
+      'guide.m5WarnStep2': 'TerraCommander（安全ではないページ）に移動',
+      'guide.m5WarnStep3': '続行（Continue）',
+      'guide.m5Caption':
+        'TerraCommander に JSON をインポートし、ブラウザでアクセスを許可すれば完了です。',
+      'guide.faqTitle': 'トラブルシューティング・FAQ',
+      'guide.faq1Q': 'サインイン時に Error 403: access_denied が表示される',
+      'guide.faq1A':
+        'Google Auth Platform → 対象（Audience）を開き、サインインしようとしている Google アカウントのメールアドレスが「テストユーザー（Test users）」に追加されているか確認してください。',
+      'guide.faq2Q': 'JSON のインポート時に無効なファイルと表示される',
+      'guide.faq2A':
+        'OAuth クライアントの種類が「デスクトップ アプリ（Desktop app）」（JSON 内に "installed" セクションがある形式）であることを確認してください。ウェブアプリ用の JSON は使用できません。',
+      'guide.faq3Q': 'Google Cloud の利用料金はかかりますか？',
+      'guide.faq3A':
+        'かかりません。プロジェクト作成、Google Drive API の有効化、個人利用の OAuth 認証は無料で、請求先アカウントの登録も不要です。',
+      'guide.faq4Q': '認証情報はどこに保存されますか？',
+      'guide.faq4ABefore':
+        'Client Secret とリフレッシュトークンは OS の暗号化機能で保護され、お使いのデバイス内にのみ保存されます。詳しくは ',
+      'guide.faq4PrivacyLink': 'プライバシーポリシー',
+      'guide.faq4AAfter': ' をご覧ください。',
     },
   };
 
@@ -477,6 +824,13 @@
     home: ['meta.homeTitle', 'meta.homeDesc'],
     privacy: ['meta.privacyTitle', 'meta.privacyDesc'],
     terms: ['meta.termsTitle', 'meta.termsDesc'],
+    googleDriveSetup: ['meta.guideTitle', 'meta.guideDesc'],
+  };
+
+  const langLabels = {
+    en: 'English',
+    'zh-CN': '简体中文',
+    ja: '日本語',
   };
 
   function applyLanguage(lang) {
@@ -503,22 +857,88 @@
       }
     }
 
-    const buttons = document.querySelectorAll('.lang-btn[data-lang]');
-    for (const btn of buttons) {
-      const active = btn.getAttribute('data-lang') === lang;
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    const currentLabels = document.querySelectorAll('.lang-current');
+    for (const label of currentLabels) {
+      label.textContent = langLabels[lang] || langLabels.en;
+    }
+
+    const options = document.querySelectorAll('.lang-option[data-lang]');
+    for (const opt of options) {
+      const active = opt.getAttribute('data-lang') === lang;
+      opt.setAttribute('aria-selected', active ? 'true' : 'false');
     }
   }
 
   const initialLang = detectInitialLang();
   applyLanguage(initialLang);
 
-  const buttons = document.querySelectorAll('.lang-btn[data-lang]');
-  for (const btn of buttons) {
-    btn.addEventListener('click', () => {
-      const selected = normalizeLang(btn.getAttribute('data-lang')) || 'en';
-      writeStoredLang(selected);
-      applyLanguage(selected);
+  const wraps = document.querySelectorAll('.lang-menu-wrap');
+  for (const wrap of wraps) {
+    const trigger = wrap.querySelector('.lang-trigger');
+    const popover = wrap.querySelector('.lang-popover');
+    if (!trigger || !popover) continue;
+
+    const options = Array.from(popover.querySelectorAll('.lang-option[data-lang]'));
+
+    const closeMenu = (restoreFocus) => {
+      if (popover.hidden) return;
+      popover.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) trigger.focus();
+    };
+
+    const openMenu = () => {
+      popover.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      const activeOption = options.find((opt) => opt.getAttribute('aria-selected') === 'true');
+      (activeOption || options[0])?.focus();
+    };
+
+    trigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (popover.hidden) {
+        openMenu();
+      } else {
+        closeMenu(false);
+      }
+    });
+
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openMenu();
+      }
+    });
+
+    popover.addEventListener('keydown', (event) => {
+      const index = options.indexOf(document.activeElement);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMenu(true);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        options[(index + 1) % options.length]?.focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        options[(index - 1 + options.length) % options.length]?.focus();
+      } else if (event.key === 'Tab') {
+        closeMenu(false);
+      }
+    });
+
+    for (const opt of options) {
+      opt.addEventListener('click', () => {
+        const selected = normalizeLang(opt.getAttribute('data-lang')) || 'en';
+        writeStoredLang(selected);
+        applyLanguage(selected);
+        closeMenu(true);
+      });
+    }
+
+    document.addEventListener('click', (event) => {
+      if (!wrap.contains(event.target)) {
+        closeMenu(false);
+      }
     });
   }
 })();

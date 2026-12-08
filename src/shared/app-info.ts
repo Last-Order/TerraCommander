@@ -1,4 +1,4 @@
-export const externalLinks = ['repository', 'releases', 'issues'] as const;
+export const externalLinks = ['repository', 'releases', 'issues', 'googleDriveSetupGuide'] as const;
 export type ExternalLink = (typeof externalLinks)[number];
 
 export interface AppInfo {

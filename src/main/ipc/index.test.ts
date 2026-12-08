@@ -517,6 +517,13 @@ it('uses BrowserResult contracts for app info, external links, and language hand
   expect(mockOpenExternal).toHaveBeenCalledWith(
     'https://github.com/Last-Order/TerraCommander/issues',
   );
+  expect(await openExternalLink(event, 'googleDriveSetupGuide')).toEqual({
+    ok: true,
+    value: undefined,
+  });
+  expect(mockOpenExternal).toHaveBeenCalledWith(
+    'https://last-order.github.io/TerraCommander/google-drive-setup.html?lang=en',
+  );
   for (const args of [[], ['https://example.com'], ['repository', 'extra']]) {
     expect(await openExternalLink(event, ...args)).toEqual({ ok: false, code: 'InvalidArgument' });
   }

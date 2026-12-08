@@ -5,6 +5,7 @@
 - Added Japanese language support.
 - Added silent background automatic updates backed by GitHub Releases with restart-to-update notifications, active-transfer safety confirmation, and automatic install on next launch for supported packages.
 - Added recent version release notes, update status controls, and update channel preferences to the About tab in Settings.
+- Added a direct link to the illustrated Google Drive OAuth setup guide from the Google Drive credential form.
 
 ## Changed
 

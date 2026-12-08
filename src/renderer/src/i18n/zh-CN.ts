@@ -110,6 +110,7 @@ export const zhCN = {
     googleGuideTitle: '如何获取桌面端 OAuth 客户端',
     googleGuideSteps:
       '在 Google Cloud Console 启用 Google Drive API，创建类型为“桌面应用（Desktop app）”的 OAuth 客户端，下载 JSON 文件并点击上方导入即可。',
+    googleGuideLink: '查看图文配置指南',
     unused: '未使用',
     usedByCount: '{{count}} 个连接使用',
     usedByCountPlural: '{{count}} 个连接使用',

@@ -37,6 +37,7 @@ const externalLinkUrls: Record<ExternalLink, string> = {
   repository: 'https://github.com/Last-Order/TerraCommander',
   releases: 'https://github.com/Last-Order/TerraCommander/releases',
   issues: 'https://github.com/Last-Order/TerraCommander/issues',
+  googleDriveSetupGuide: 'https://last-order.github.io/TerraCommander/google-drive-setup.html',
 };
 
 function readAppInfo(): AppInfo {
@@ -86,7 +87,11 @@ export function registerIpcHandlers(
   ipc.handle(channels.getAppInfo, noArguments, (): AppInfo => readAppInfo());
   ipc.handle(channels.openExternalLink, z.tuple([z.enum(externalLinks)]), async (_window, link) => {
     try {
-      await shell.openExternal(externalLinkUrls[link]);
+      const url =
+        link === 'googleDriveSetupGuide'
+          ? `${externalLinkUrls[link]}?lang=${encodeURIComponent(language.get().language)}`
+          : externalLinkUrls[link];
+      await shell.openExternal(url);
     } catch (error) {
       throw new AccountError('BrowserUnavailable', error);
     }

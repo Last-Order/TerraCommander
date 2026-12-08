@@ -9,7 +9,7 @@ import {
   TextInput,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { Upload } from 'lucide-react';
+import { ArrowUpRight, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppDialogContent } from '@renderer/components/AppDialog';
@@ -88,6 +88,14 @@ export function CredentialForm({
       color: 'red',
       message: t(`errors:${errorKey(failure)}`),
     });
+  }
+
+  async function openGoogleGuide() {
+    try {
+      await resultOf(window.desktop.openExternalLink('googleDriveSetupGuide'));
+    } catch (failure) {
+      showError(failure);
+    }
   }
 
   async function handleJsonFile(event: ChangeEvent<HTMLInputElement>) {
@@ -367,6 +375,15 @@ export function CredentialForm({
             <Text size="xs" c="dimmed">
               {t('googleGuideSteps')}
             </Text>
+            <button
+              type="button"
+              className={classes.guideLink}
+              disabled={submitting}
+              onClick={() => void openGoogleGuide()}
+            >
+              <span>{t('googleGuideLink')}</span>
+              <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+            </button>
           </div>
         )}
       </Stack>

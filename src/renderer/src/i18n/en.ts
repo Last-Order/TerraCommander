@@ -115,6 +115,7 @@ export const en = {
     googleGuideTitle: 'How to get a Desktop OAuth client',
     googleGuideSteps:
       'In Google Cloud Console, enable Google Drive API, create an OAuth client of type “Desktop app”, then download its JSON file and import it above.',
+    googleGuideLink: 'Open step-by-step setup guide',
     unused: 'Unused',
     usedByCount: '{{count}} connection',
     usedByCountPlural: '{{count}} connections',
