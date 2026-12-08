@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AccountError } from '@main/accounts/core/errors';
 import { waitForAccountOperation } from '@main/accounts/core/operations';
 import type { OperationContext } from '@main/common/operation-context';
+import { dayjs, now, nowIso } from '@shared/date';
 import type { GoogleAccountRepository } from './account-repository';
 import type { GoogleDriveCredentials } from './credentials';
 import type { GoogleAccountRecord, SavedCredentials } from './models';
@@ -41,10 +42,14 @@ export class AccountGrantWriter {
       refreshToken = saved.refreshToken;
       refreshExpiresAt = saved.refreshExpiresAt;
     }
-    if (!refreshToken || (refreshExpiresAt !== undefined && refreshExpiresAt <= Date.now())) {
+    const currentTime = now();
+    if (
+      !refreshToken ||
+      (refreshExpiresAt !== undefined && !dayjs(refreshExpiresAt).isAfter(currentTime))
+    ) {
       throw new AccountError('AuthRequired');
     }
-    if (!grant.accessToken || grant.expiresAt <= Date.now()) {
+    if (!grant.accessToken || !dayjs(grant.expiresAt).isAfter(currentTime)) {
       throw new AccountError('InvalidResponse');
     }
 
@@ -75,7 +80,7 @@ export class AccountGrantWriter {
       credentials,
       ctx,
     );
-    const timestamp = new Date().toISOString();
+    const timestamp = nowIso();
     const record: GoogleAccountRecord = {
       id,
       subject: credentials.subject,

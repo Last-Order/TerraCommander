@@ -9,6 +9,7 @@ vi.mock('@main/storage/providers/local/local-volumes', () => ({
 }));
 
 import { accountFixture } from '@main/accounts/providers/google-drive/testing/fixtures';
+import { dayjs } from '@shared/date';
 import { createDefaultStorageProviders } from './providers/default-providers';
 import { createGoogleDriveStorageProvider } from './providers/google-drive-storage-provider';
 import { internalLocalConnectionId } from './providers/local-storage-provider';
@@ -122,9 +123,9 @@ it('restores a chosen local space and confines browsing to its saved root', asyn
   await writeFile(join(outside, 'ignored.txt'), 'outside the saved folder');
   await mkdir(join(root, 'nested'));
   const file = join(root, 'file.txt');
-  const modifiedAt = new Date('2026-01-02T03:04:06Z');
+  const modifiedAt = dayjs.utc('2026-01-02T03:04:06Z');
   await writeFile(file, 'saved file');
-  await utimes(file, modifiedAt, modifiedAt);
+  await utimes(file, modifiedAt.toDate(), modifiedAt.toDate());
   await symlink(outside, join(root, 'redirect'), process.platform === 'win32' ? 'junction' : 'dir');
 
   const resolvedRoot = await realpath(root);

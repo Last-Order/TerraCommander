@@ -3,6 +3,7 @@ import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dayjs } from '@shared/date';
 import type { AccountRecord } from '../core/models';
 import { ElectronAccountStore } from '../infrastructure/electron-account-store';
 import { TEST_TIME } from '../testing/fixtures';
@@ -87,7 +88,7 @@ describe('shared account persistence boundaries', () => {
 });
 
 function accountRecord(): AccountRecord {
-  const timestamp = new Date(TEST_TIME).toISOString();
+  const timestamp = dayjs.utc(TEST_TIME).toISOString();
   return {
     id: randomUUID(),
     provider: 'test-provider',

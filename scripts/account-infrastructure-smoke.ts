@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { AccountRecord } from '@main/accounts/core/models';
 import { AccountRepository } from '@main/accounts/persistence/account-repository';
 import { CredentialStore } from '@main/accounts/persistence/credential-store';
+import { nowIso } from '@shared/date';
 
 /** Loaded only by the explicit infrastructure command, never by the idle harness. */
 export async function checkAccountInfrastructure(profile: string): Promise<void> {
@@ -14,7 +15,7 @@ export async function checkAccountInfrastructure(profile: string): Promise<void>
     credentialRef: reference,
     configuration: {},
   };
-  const timestamp = new Date().toISOString();
+  const timestamp = nowIso();
   const credentials = new CredentialStore();
   const ciphertext = await credentials.encrypt(binding, { proof: 'synthetic-value' }, {});
   const opened = await credentials.decrypt(binding, ciphertext, {});

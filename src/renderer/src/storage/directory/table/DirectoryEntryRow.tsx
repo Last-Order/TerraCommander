@@ -1,5 +1,6 @@
 import { ChevronRight, File, Folder, Link2, LockKeyhole, type LucideIcon } from 'lucide-react';
 import { memo, type DragEvent } from 'react';
+import { formatDateTime } from '@renderer/format/date';
 import { formatSize } from '@renderer/format/size';
 import { entryKey, type Entry } from '@shared/storage';
 import type { DirectoryContextMenuPosition } from '../actions/useDirectoryContextMenu';
@@ -25,7 +26,7 @@ interface DirectoryEntryRowProps extends DirectoryRow {
   dragging: boolean;
   dropTarget: boolean;
   disabledTitle: string;
-  dateFormatter: Intl.DateTimeFormat;
+  locale: string | undefined;
   sizeFormatter: Intl.NumberFormat;
   measure: ((element: HTMLTableRowElement | null) => void) | undefined;
   onContextMenu: (entry: Entry, position: DirectoryContextMenuPosition) => void;
@@ -45,7 +46,7 @@ export const DirectoryEntryRow = memo(function DirectoryEntryRow({
   dragging,
   dropTarget,
   disabledTitle,
-  dateFormatter,
+  locale,
   sizeFormatter,
   measure,
   onContextMenu,
@@ -147,7 +148,7 @@ export const DirectoryEntryRow = memo(function DirectoryEntryRow({
       </td>
       <td className={classes.entryDate}>
         {modifiedAt !== undefined ? (
-          <time dateTime={entry.modifiedAt}>{dateFormatter.format(modifiedAt)}</time>
+          <time dateTime={entry.modifiedAt}>{formatDateTime(modifiedAt, locale)}</time>
         ) : (
           '—'
         )}

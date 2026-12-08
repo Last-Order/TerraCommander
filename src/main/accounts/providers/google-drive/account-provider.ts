@@ -7,6 +7,7 @@ import type { StructuredLogger } from '@main/common/logger';
 import type { OperationContext } from '@main/common/operation-context';
 import type { CredentialProfileService } from '@main/credentials';
 import type { AccountCheck, AccountState, AccountSetupRequest } from '@shared/accounts';
+import { nowIso } from '@shared/date';
 import type { GoogleAccountRepository } from './account-repository';
 import { GoogleDriveCredentialResolver } from './credential-resolver';
 import type { AccountGrantWriter } from './grant-writer';
@@ -288,7 +289,7 @@ export class GoogleDriveAccountProvider implements AccountProvider {
   }
 
   private timestamp(): string {
-    return new Date().toISOString();
+    return nowIso();
   }
 
   private assertOpen(): void {

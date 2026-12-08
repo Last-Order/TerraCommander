@@ -1,3 +1,4 @@
+import { parseTimestampMs } from '@shared/date';
 import type { Entry } from '@shared/storage';
 import type { DirectoryRow, DirectorySort } from '../directory-types';
 
@@ -51,11 +52,10 @@ export function buildDirectoryRows(
   locale?: string,
 ): DirectoryRow[] {
   const rows = Array.from(entries.values(), (entry): DirectoryRow => {
-    const modifiedAt = Date.parse(entry.modifiedAt ?? '');
     return {
       entry,
       name: optimisticNames.get(entry.ref.locator) ?? entry.name,
-      modifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : undefined,
+      modifiedAt: parseTimestampMs(entry.modifiedAt),
       size: entry.kind === 'directory' ? undefined : entry.size,
     };
   });

@@ -3,9 +3,11 @@ import { notifications } from '@mantine/notifications';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
+import { formatDateTime } from '@renderer/format/date';
 import { formatSize } from '@renderer/format/size';
 import { errorKey, resultOf } from '@renderer/storage/storage-client';
 import { useStorageWorkspace } from '@renderer/storage/storage-workspace-context';
+import { parseTimestampMs } from '@shared/date';
 import type { Entry } from '@shared/storage';
 import { useCurrentDirectory } from '../current-directory-context';
 import classes from './EntryInformationModal.module.css';
@@ -24,10 +26,6 @@ export function EntryInformationModal({ entries, onClose }: EntryInformationProp
   const { onAuthRequired } = useStorageWorkspace();
   const { path: directoryPath } = useCurrentDirectory();
   const locale = i18n.resolvedLanguage;
-  const dateFormatter = useMemo(
-    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
-    [locale],
-  );
   const sizeFormatter = useMemo(
     () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
     [locale],
@@ -76,9 +74,9 @@ export function EntryInformationModal({ entries, onClose }: EntryInformationProp
   let latestModifiedAt: number | undefined;
   let fileBytes: number | undefined = 0;
   for (const entry of entries) {
-    const modifiedAt = Date.parse(entry.modifiedAt ?? '');
+    const modifiedAt = parseTimestampMs(entry.modifiedAt);
     if (
-      Number.isFinite(modifiedAt) &&
+      modifiedAt !== undefined &&
       (latestModifiedAt === undefined || modifiedAt > latestModifiedAt)
     ) {
       latestModifiedAt = modifiedAt;
@@ -115,7 +113,7 @@ export function EntryInformationModal({ entries, onClose }: EntryInformationProp
             )}
           </dd>
           <dt>{t(multiple ? 'entryLatestModifiedAt' : 'entryModifiedAt')}</dt>
-          <dd>{latestModifiedAt === undefined ? '—' : dateFormatter.format(latestModifiedAt)}</dd>
+          <dd>{latestModifiedAt === undefined ? '—' : formatDateTime(latestModifiedAt, locale)}</dd>
           <dt>{t(multiple ? 'entryParentPath' : 'entryPath')}</dt>
           <dd>{path}</dd>
         </dl>

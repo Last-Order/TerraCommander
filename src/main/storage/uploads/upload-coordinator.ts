@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { nowIso } from '@shared/date';
 import type {
   DiscardResult,
   Entry,
@@ -83,7 +84,7 @@ export class UploadCoordinator {
       );
       throwIfAborted(lease.context.signal);
 
-      const createdAt = new Date().toISOString();
+      const createdAt = nowIso();
       const uploadId = randomUUID();
 
       // Creation records the session before any content is allowed to flow.

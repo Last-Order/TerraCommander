@@ -23,6 +23,7 @@ import type {
 } from '@main/storage/core/contracts';
 import { StorageError, throwIfAborted } from '@main/storage/core/errors';
 import type { AdapterFactory, StorageAdapter } from '@main/storage/ports/adapter';
+import { toIsoTimestamp } from '@shared/date';
 import type {
   Capabilities,
   Capability,
@@ -630,8 +631,8 @@ class LocalAdapter implements StorageAdapter {
       },
     };
     if ('mtime' in info) {
-      const year = info.mtime.getUTCFullYear();
-      if (year >= 0 && year <= 9999) entry.modifiedAt = info.mtime.toISOString();
+      const modifiedAt = toIsoTimestamp(info.mtime);
+      if (modifiedAt) entry.modifiedAt = modifiedAt;
       if (kind === 'file') {
         if (info.size >= 0n && info.size <= BigInt(Number.MAX_SAFE_INTEGER)) {
           entry.size = Number(info.size);

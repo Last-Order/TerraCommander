@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { assertNotCancelled, AccountError } from '@main/accounts/core/errors';
 import { parseAccountData } from '@main/accounts/core/models';
 import type { OperationContext } from '@main/common/operation-context';
+import { now } from '@shared/date';
 import { GOOGLE_DRIVE_SCOPES } from '../models';
 import type { GoogleClientConfiguration } from './client-configuration';
 import { googleRequestError } from './google-errors';
@@ -233,7 +234,7 @@ export class GoogleSdkGateway {
       refreshExpiresAt:
         raw.refresh_token_expires_in === undefined
           ? undefined
-          : Date.now() + raw.refresh_token_expires_in * 1000,
+          : now().add(raw.refresh_token_expires_in, 'second').valueOf(),
       grantedScopes: raw.scope?.split(/\s+/).filter(Boolean),
     };
   }

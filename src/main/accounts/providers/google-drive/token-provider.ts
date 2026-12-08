@@ -3,6 +3,7 @@ import { waitForAccountOperation } from '@main/accounts/core/operations';
 import type { OperationContext } from '@main/common/operation-context';
 import type { CredentialProfileService } from '@main/credentials';
 import type { AccountSummary } from '@shared/accounts';
+import { dayjs, now, nowIso } from '@shared/date';
 import type { GoogleAccountRepository } from './account-repository';
 import type { GoogleDriveCredentials } from './credentials';
 import { requireDriveScope, type GoogleAccountRecord, type SavedCredentials } from './models';
@@ -54,7 +55,7 @@ export class GoogleTokenProvider {
     if (session.authorization === 'reauthorization-required') {
       throw new AccountError('AuthRequired');
     }
-    if (session.cached && session.cached.expiresAt > Date.now() + 60_000) {
+    if (session.cached && dayjs(session.cached.expiresAt).isAfter(now().add(1, 'minute'))) {
       return session.cached.value;
     }
 
@@ -140,7 +141,7 @@ export class GoogleTokenProvider {
       session.credentials = 'available';
       if (
         opened.credentials.refreshExpiresAt !== undefined &&
-        opened.credentials.refreshExpiresAt <= Date.now()
+        !dayjs(opened.credentials.refreshExpiresAt).isAfter(now())
       ) {
         throw new AccountError('AuthRequired');
       }
@@ -172,7 +173,7 @@ export class GoogleTokenProvider {
         ctx.signal,
       );
       assertNotCancelled(ctx.signal);
-      if (!tokens.accessToken || tokens.expiresAt <= Date.now()) {
+      if (!tokens.accessToken || !dayjs(tokens.expiresAt).isAfter(now())) {
         throw new AccountError('InvalidResponse');
       }
       const scopes = tokens.grantedScopes ?? record.grantedScopes;
@@ -210,7 +211,7 @@ export class GoogleTokenProvider {
     const updated: GoogleAccountRecord = {
       ...record,
       encryptedCredentials: encrypted,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso(),
       revision: record.revision + 1,
     };
     await this.options.repository.save(updated, record.revision, ctx);

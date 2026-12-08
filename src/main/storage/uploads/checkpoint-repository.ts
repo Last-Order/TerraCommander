@@ -1,3 +1,4 @@
+import { nowIso } from '@shared/date';
 import { StorageError } from '../core/errors';
 import type { CheckpointStore } from '../ports/services';
 import { validateCheckpoint, type UploadCheckpoint } from './checkpoints';
@@ -17,10 +18,7 @@ export class CheckpointRepository {
   }
 
   async save(checkpoint: UploadCheckpoint): Promise<UploadCheckpoint> {
-    const snapshot = validateCheckpoint(
-      { ...checkpoint, updatedAt: new Date().toISOString() },
-      checkpoint.id,
-    );
+    const snapshot = validateCheckpoint({ ...checkpoint, updatedAt: nowIso() }, checkpoint.id);
 
     // A store must not be able to mutate the in-flight session through a shared reference.
     await this.store.save(snapshot.id, structuredClone(snapshot));

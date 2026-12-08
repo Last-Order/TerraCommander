@@ -118,10 +118,6 @@ export function DirectoryTable({
   const resizeDrag = useRef<ColumnResizeDrag | null>(null);
   const [resizingColumn, setResizingColumn] = useState<ResizableDirectoryColumn | null>(null);
   const locale = i18n.resolvedLanguage;
-  const dateFormatter = useMemo(
-    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
-    [locale],
-  );
   const sizeFormatter = useMemo(
     () => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
     [locale],
@@ -185,7 +181,7 @@ export function DirectoryTable({
       dragging={drag.draggedLocators?.has(row.entry.ref.locator) ?? false}
       dropTarget={dropTargetLocator === row.entry.ref.locator}
       disabledTitle={disabledTitle}
-      dateFormatter={dateFormatter}
+      locale={locale}
       sizeFormatter={sizeFormatter}
       measure={enabled ? virtualizer.measureElement : undefined}
       onContextMenu={onContextMenu}

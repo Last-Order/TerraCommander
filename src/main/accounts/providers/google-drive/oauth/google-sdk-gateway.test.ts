@@ -1,5 +1,6 @@
 import { gaxios, LoginTicket, OAuth2Client, type VerifyIdTokenOptions } from 'google-auth-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { now } from '@shared/date';
 import { GOOGLE_DRIVE_SCOPES } from '../models';
 import { TEST_CLIENT_ID } from '../testing/fixtures';
 import { googleRequestError } from './google-errors';
@@ -132,7 +133,7 @@ describe('Google SDK integration boundary', () => {
     ]);
     const tokens = await fixture.gateway.refresh('old-refresh', 'subject', {});
     expect(tokens.refreshToken).toBe('rotated-refresh');
-    expect(tokens.refreshExpiresAt).toBeGreaterThan(Date.now());
+    expect(tokens.refreshExpiresAt).toBeGreaterThan(now().valueOf());
     expect(await fixture.gateway.check(tokens.accessToken, {})).toEqual({
       displayName: 'Work account',
       email: 'work@example.test',

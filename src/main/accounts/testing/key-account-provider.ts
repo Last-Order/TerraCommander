@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { OperationContext } from '@main/common/operation-context';
 import type { AccountSetupRequest, AccountState } from '@shared/accounts';
+import { nowIso } from '@shared/date';
 import { AccountError } from '../core/errors';
 import { parseAccountData } from '../core/models';
 import type { AccountProvider, AccountProviderServices } from '../core/ports';
@@ -37,7 +38,7 @@ export class KeyAccountProvider implements AccountProvider {
       { key: request.data.secret },
       ctx,
     );
-    const timestamp = new Date().toISOString();
+    const timestamp = nowIso();
     await this.services.repository.save(
       {
         ...binding,
@@ -70,7 +71,7 @@ export class KeyAccountProvider implements AccountProvider {
     this.record(id);
     this.verificationCalls++;
     const check = {
-      checkedAt: new Date().toISOString(),
+      checkedAt: nowIso(),
       outcome: 'ok' as const,
     };
     this.states.set(id, {

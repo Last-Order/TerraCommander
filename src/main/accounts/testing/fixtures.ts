@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
+import { dayjs } from '@shared/date';
 
-export const TEST_TIME = Date.UTC(2026, 10, 4);
+export const TEST_TIME = dayjs.utc('2026-11-04').valueOf();
 
 export function createSafeStorageMock() {
   const state = {

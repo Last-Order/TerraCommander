@@ -11,6 +11,7 @@ import type {
   ParsedCredentialImport,
   UpdateCredentialProfileRequest,
 } from '@shared/credentials';
+import { nowIso } from '@shared/date';
 import {
   CredentialProfileRepository,
   type CredentialProfileRecord,
@@ -73,7 +74,7 @@ export class CredentialProfileService {
     this.assertRequiredSecrets(definition.descriptor.fields, secrets);
 
     const id = randomUUID();
-    const now = new Date().toISOString();
+    const now = nowIso();
     const encryptedSecrets = await this.repository.encryptSecrets(
       { id, type: request.type, attributes },
       secrets,
@@ -151,7 +152,7 @@ export class CredentialProfileService {
       configuredSecrets,
       ...(encryptedSecrets ? { encryptedSecrets } : {}),
       createdAt: existing.createdAt,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso(),
       revision: existing.revision + 1,
     };
     await this.repository.save(updated, existing.revision, ctx);
@@ -198,7 +199,7 @@ export class CredentialProfileService {
       const updated: CredentialProfileRecord = {
         ...record,
         ...(reEncrypted ? { encryptedSecrets: reEncrypted } : {}),
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso(),
         revision: record.revision + 1,
       };
       await this.repository.save(updated, record.revision, ctx);

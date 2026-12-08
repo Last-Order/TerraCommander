@@ -3,6 +3,7 @@ import { app, shell } from 'electron';
 import log from 'electron-log/main';
 import type { AppUpdater, ProgressInfo, UpdateDownloadedEvent, UpdateInfo } from 'electron-updater';
 import { AccountError } from '@main/accounts/core/errors';
+import { nowIso, toIsoDate } from '@shared/date';
 import {
   buildReleaseTagUrl,
   compareSemver,
@@ -33,12 +34,6 @@ interface ManualCheckResult {
   publishedAt?: string;
 }
 
-function normalizeDate(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
-  return match ? match[1] : undefined;
-}
-
 function normalizeReleaseNotes(notes: UpdateInfo['releaseNotes']): string | null {
   if (typeof notes === 'string') return notes;
   if (Array.isArray(notes)) {
@@ -56,7 +51,7 @@ function toVersionInfo(info: {
   releaseDate?: string | undefined;
 }): UpdateVersionInfo {
   const tag = formatReleaseTag(info.version);
-  const publishedAt = normalizeDate(info.releaseDate);
+  const publishedAt = toIsoDate(info.releaseDate);
   return {
     version: info.version,
     tag,
@@ -116,7 +111,7 @@ export function parseLatestReleaseFromAtom(
     if (!includePrereleases && isPrereleaseVersion(version)) continue;
 
     const updatedMatch = /<updated>([^<]+)<\/updated>/i.exec(block);
-    const publishedAt = normalizeDate(updatedMatch?.[1]);
+    const publishedAt = toIsoDate(updatedMatch?.[1]);
     const candidate: ManualCheckResult = {
       version,
       tag: formatReleaseTag(version),
@@ -434,7 +429,7 @@ export class UpdateService {
         this.fetchImpl,
       );
       if (this.disposed) return;
-      const checkedAt = new Date().toISOString();
+      const checkedAt = nowIso();
       if (!latest || compareSemver(latest.version, this.currentVersion) <= 0) {
         this.updateSnapshot({
           ...this.snapshot,
@@ -514,7 +509,7 @@ export class UpdateService {
     const onAvailable = (info: UpdateInfo) => {
       if (this.disposed) return;
       const versionInfo = toVersionInfo(info);
-      const checkedAt = new Date().toISOString();
+      const checkedAt = nowIso();
       const willAutoDownload =
         this.capability === 'auto-install' && this.preferences.get().autoDownload;
 
@@ -543,7 +538,7 @@ export class UpdateService {
       this.updateSnapshot({
         ...this.snapshot,
         phase: 'up-to-date',
-        lastCheckedAt: new Date().toISOString(),
+        lastCheckedAt: nowIso(),
         availableVersion: undefined,
         progress: undefined,
         error: undefined,
@@ -594,7 +589,7 @@ export class UpdateService {
       this.updateSnapshot({
         ...this.snapshot,
         phase: 'ready',
-        lastCheckedAt: this.snapshot.lastCheckedAt ?? new Date().toISOString(),
+        lastCheckedAt: this.snapshot.lastCheckedAt ?? nowIso(),
         availableVersion: versionInfo,
         downloadedVersion: versionInfo,
         progress: undefined,
@@ -641,7 +636,7 @@ export class UpdateService {
       this.updateSnapshot({
         ...this.snapshot,
         phase: 'up-to-date',
-        lastCheckedAt: new Date().toISOString(),
+        lastCheckedAt: nowIso(),
         availableVersion: undefined,
         progress: undefined,
         error: undefined,

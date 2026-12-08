@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseTimestampMs } from '@shared/date';
 import type { Entry } from '@shared/storage';
 import { buildDirectoryRows } from './directory-rows';
 
@@ -34,7 +35,7 @@ describe('buildDirectoryRows', () => {
       {
         entry: entries.get('dir'),
         name: 'folder',
-        modifiedAt: Date.parse('2026-01-02T03:04:05.000Z'),
+        modifiedAt: parseTimestampMs('2026-01-02T03:04:05.000Z'),
         size: undefined,
       },
       {
