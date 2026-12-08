@@ -1,6 +1,6 @@
 import { Badge, Button, Skeleton, Stack, Text } from '@mantine/core';
 import { Check, Plus } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import { AppDialogContent } from '@renderer/components/AppDialog';
@@ -20,11 +20,9 @@ export const BUILT_IN_CREDENTIAL_CHOICE = '__builtin__';
 
 interface CredentialPickerProps {
   provider: StorageProvider;
-  selectedId: string | null;
   disabled?: boolean;
   hint?: ReactNode | undefined;
-  footer?: ReactNode | undefined;
-  onSelect: (credentialId: string | null) => void;
+  footer?: ((selectedId: string | null) => ReactNode) | undefined;
   onBack?: (() => void) | undefined;
   onCancel?: (() => void) | undefined;
 }
@@ -38,11 +36,9 @@ function primaryAttribute(profile: CredentialProfileSummary): string | undefined
 
 export function CredentialPicker({
   provider,
-  selectedId,
   disabled = false,
   hint,
   footer,
-  onSelect,
   onBack,
   onCancel,
 }: CredentialPickerProps) {
@@ -63,6 +59,7 @@ export function CredentialPicker({
   const { data: allTypes, isLoading: loadingTypes } = useSWR(CREDENTIAL_TYPES_KEY, () =>
     resultOf(window.desktop.credentials.listTypes()),
   );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [chosenCreateDescriptor, setChosenCreateDescriptor] =
     useState<CredentialTypeDescriptor | null>(null);
@@ -85,18 +82,17 @@ export function CredentialPicker({
   const hasAnyChoice = compatibleProfiles.length > 0 || hasBuiltIn;
   const showCreateForm = !loading && !error && (creating || !hasAnyChoice);
 
-  useEffect(() => {
-    if (loading || error || showCreateForm) return;
-    const validIds = new Set(compatibleProfiles.map((item) => item.id));
-    if (hasBuiltIn) validIds.add(BUILT_IN_CREDENTIAL_CHOICE);
-    if (selectedId && validIds.has(selectedId)) return;
-    const first = compatibleProfiles[0]?.id ?? (hasBuiltIn ? BUILT_IN_CREDENTIAL_CHOICE : null);
-    if (first !== selectedId) onSelect(first);
-  }, [loading, error, showCreateForm, compatibleProfiles, hasBuiltIn, selectedId, onSelect]);
+  const validIds = new Set(compatibleProfiles.map((item) => item.id));
+  if (hasBuiltIn) validIds.add(BUILT_IN_CREDENTIAL_CHOICE);
+  const defaultId = compatibleProfiles[0]?.id ?? (hasBuiltIn ? BUILT_IN_CREDENTIAL_CHOICE : null);
+  let effectiveSelectedId: string | null = null;
+  if (!loading && !error && !showCreateForm) {
+    effectiveSelectedId = selectedId && validIds.has(selectedId) ? selectedId : defaultId;
+  }
 
   if (loading) {
     return (
-      <AppDialogContent footer={footer}>
+      <AppDialogContent footer={footer?.(null)}>
         <Stack gap="xs" aria-label={t('loading')}>
           <Skeleton height="3rem" radius="md" />
           <Skeleton height="3rem" radius="md" />
@@ -107,7 +103,7 @@ export function CredentialPicker({
 
   if (error) {
     return (
-      <AppDialogContent footer={footer}>
+      <AppDialogContent footer={footer?.(null)}>
         <Text size="sm" c="red" role="alert">
           {t(`errors:${errorKey(error)}`)}
         </Text>
@@ -172,8 +168,14 @@ export function CredentialPicker({
         onBack={compatibleTypes.length > 1 ? () => setChosenCreateDescriptor(null) : handleBack}
         onCancel={onCancel}
         onSaved={(created) => {
-          void mutateProfiles();
-          onSelect(created.id);
+          void mutateProfiles(
+            (previous) =>
+              previous
+                ? [...previous.filter((item) => item.id !== created.id), created]
+                : [created],
+            { revalidate: true },
+          );
+          setSelectedId(created.id);
           setChosenCreateDescriptor(null);
           setCreating(false);
         }}
@@ -182,7 +184,7 @@ export function CredentialPicker({
   }
 
   return (
-    <AppDialogContent footer={footer}>
+    <AppDialogContent footer={footer?.(effectiveSelectedId)}>
       <Stack gap="md">
         <Stack gap="xs">
           <div className={classes.headerRow}>
@@ -201,7 +203,7 @@ export function CredentialPicker({
           </div>
           <ul className={classes.list} aria-label={t('selectPrompt')}>
             {compatibleProfiles.map((profile) => {
-              const isSelected = selectedId === profile.id;
+              const isSelected = effectiveSelectedId === profile.id;
               const detail = primaryAttribute(profile);
               return (
                 <li key={profile.id}>
@@ -211,7 +213,7 @@ export function CredentialPicker({
                     data-selected={isSelected ? 'true' : 'false'}
                     className={classes.option}
                     disabled={disabled}
-                    onClick={() => onSelect(profile.id)}
+                    onClick={() => setSelectedId(profile.id)}
                   >
                     <span className={classes.optionText}>
                       <Text size="sm" fw={500}>
@@ -230,11 +232,13 @@ export function CredentialPicker({
               <li>
                 <button
                   type="button"
-                  aria-pressed={selectedId === BUILT_IN_CREDENTIAL_CHOICE}
-                  data-selected={selectedId === BUILT_IN_CREDENTIAL_CHOICE ? 'true' : 'false'}
+                  aria-pressed={effectiveSelectedId === BUILT_IN_CREDENTIAL_CHOICE}
+                  data-selected={
+                    effectiveSelectedId === BUILT_IN_CREDENTIAL_CHOICE ? 'true' : 'false'
+                  }
                   className={classes.option}
                   disabled={disabled}
-                  onClick={() => onSelect(BUILT_IN_CREDENTIAL_CHOICE)}
+                  onClick={() => setSelectedId(BUILT_IN_CREDENTIAL_CHOICE)}
                 >
                   <span className={classes.optionText}>
                     <Text size="sm" fw={500}>
@@ -252,7 +256,7 @@ export function CredentialPicker({
                       {setupInfo.builtInClientDisplayId}
                     </Text>
                   </span>
-                  {selectedId === BUILT_IN_CREDENTIAL_CHOICE && (
+                  {effectiveSelectedId === BUILT_IN_CREDENTIAL_CHOICE && (
                     <Check size={16} strokeWidth={2} aria-hidden="true" />
                   )}
                 </button>

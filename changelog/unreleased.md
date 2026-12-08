@@ -12,4 +12,6 @@
 
 ## Fixed
 
+- Fixed newly created credentials during storage connection setup being reverted to a previously available or built-in credential instead of staying selected.
+
 ## Removed

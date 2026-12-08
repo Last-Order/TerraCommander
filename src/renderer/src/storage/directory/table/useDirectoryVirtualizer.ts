@@ -1,5 +1,13 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { DirectoryRow, DirectoryViewportCommand } from '../directory-types';
 import {
   resolveDirectoryPageStep,
@@ -19,23 +27,25 @@ interface UseDirectoryVirtualizerOptions {
   rows: readonly DirectoryRow[];
   getRowIndexByLocator: () => ReadonlyMap<string, number>;
   scrollElement: HTMLDivElement | null;
+  activeLocator: string | null;
   pinnedLocators: readonly string[];
-  viewportCommand: DirectoryViewportCommand | null;
-  onViewportCommandHandled: (seq: number) => void;
+  subscribeViewportRequests: (listener: (command: DirectoryViewportCommand) => void) => () => void;
 }
 
 export function useDirectoryVirtualizer({
   rows,
   getRowIndexByLocator,
   scrollElement,
+  activeLocator,
   pinnedLocators,
-  viewportCommand,
-  onViewportCommandHandled,
+  subscribeViewportRequests,
 }: UseDirectoryVirtualizerOptions) {
   const tableRef = useRef<HTMLTableElement>(null);
   const enabled = rows.length > 100;
   const [scrollMargin, setScrollMargin] = useState(0);
   const [scrollPadding, setScrollPadding] = useState<DirectoryScrollPadding>({ start: 0, end: 0 });
+  const scrollPaddingRef = useRef<DirectoryScrollPadding>({ start: 0, end: 0 });
+  const pendingCommandRef = useRef<DirectoryViewportCommand | null>(null);
 
   const pinnedIndexes = useMemo(() => {
     if (pinnedLocators.length === 0) return emptyPinnedIndexes;
@@ -86,10 +96,13 @@ export function useDirectoryVirtualizer({
 
   const syncScrollPadding = useCallback(() => {
     const next = readScrollPadding();
-    setScrollPadding((previous) =>
-      previous.start === next.start && previous.end === next.end ? previous : next,
-    );
-    return next;
+    const changed =
+      scrollPaddingRef.current.start !== next.start || scrollPaddingRef.current.end !== next.end;
+    scrollPaddingRef.current = next;
+    if (changed) {
+      setScrollPadding(next);
+    }
+    return changed;
   }, [readScrollPadding]);
 
   useLayoutEffect(() => {
@@ -134,30 +147,55 @@ export function useDirectoryVirtualizer({
     };
   }, [enabled, scrollElement, syncScrollPadding]);
 
+  const executeViewportCommand = useCallback(
+    (command: DirectoryViewportCommand, allowDefer: boolean) => {
+      const targetIndex = getRowIndexByLocator().get(command.locator) ?? -1;
+      if (targetIndex < 0) return;
+
+      const findRow = () =>
+        tableRef.current?.querySelector<HTMLTableRowElement>(`tr[data-index="${targetIndex}"]`) ??
+        null;
+
+      if (allowDefer && enabled && syncScrollPadding()) {
+        pendingCommandRef.current = command;
+        return;
+      }
+
+      if (allowDefer && enabled && command.focus && !findRow()) {
+        pendingCommandRef.current = command;
+        return;
+      }
+
+      if (enabled) {
+        virtualizer.scrollToIndex(targetIndex, { align: command.align });
+      }
+      const row = findRow();
+      if (!enabled) {
+        row?.scrollIntoView({
+          block: command.align === 'center' ? 'center' : 'nearest',
+          inline: 'nearest',
+        });
+      }
+      if (command.focus) {
+        row?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+      }
+    },
+    [enabled, getRowIndexByLocator, syncScrollPadding, virtualizer],
+  );
+
+  const onViewportRequest = useEffectEvent((command: DirectoryViewportCommand) => {
+    pendingCommandRef.current = null;
+    executeViewportCommand(command, true);
+  });
+
+  useEffect(() => subscribeViewportRequests(onViewportRequest), [subscribeViewportRequests]);
+
   useLayoutEffect(() => {
-    if (viewportCommand === null) return;
-    const targetIndex = getRowIndexByLocator().get(viewportCommand.locator) ?? -1;
-    if (targetIndex < 0) {
-      onViewportCommandHandled(viewportCommand.seq);
-      return;
-    }
-    if (enabled) {
-      virtualizer.scrollToIndex(targetIndex, { align: viewportCommand.align });
-    }
-    const row = tableRef.current?.querySelector<HTMLTableRowElement>(
-      `tr[data-index="${targetIndex}"]`,
-    );
-    if (!enabled) {
-      row?.scrollIntoView({
-        block: viewportCommand.align === 'center' ? 'center' : 'nearest',
-        inline: 'nearest',
-      });
-    }
-    if (viewportCommand.focus) {
-      row?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
-    }
-    onViewportCommandHandled(viewportCommand.seq);
-  }, [viewportCommand, getRowIndexByLocator, enabled, virtualizer, onViewportCommandHandled]);
+    const pending = pendingCommandRef.current;
+    if (pending === null) return;
+    pendingCommandRef.current = null;
+    executeViewportCommand(pending, false);
+  }, [rows, activeLocator, scrollPadding, executeViewportCommand]);
 
   const getPageStep = useCallback(() => {
     if (!scrollElement) return 10;
@@ -174,6 +212,5 @@ export function useDirectoryVirtualizer({
     scrollMargin,
     virtualizer,
     getPageStep,
-    syncScrollPadding,
   };
 }

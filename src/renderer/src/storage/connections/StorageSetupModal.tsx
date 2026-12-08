@@ -35,7 +35,6 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
   const [selectedProvider, setSelectedProvider] = useState<StorageProvider | null>(
     intent.kind === 'reauthorize' ? intent.connection.provider : null,
   );
-  const [selectedCredentialId, setSelectedCredentialId] = useState<string | null>(null);
   const [authorizing, setAuthorizing] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancelRequested = useRef(false);
@@ -75,11 +74,10 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
       }
       return;
     }
-    setSelectedCredentialId(null);
     setSelectedProvider(option.id);
   }
 
-  async function authorize() {
+  async function authorize(credentialId?: string | null) {
     cancelRequested.current = false;
     setAuthorizing(true);
     try {
@@ -89,8 +87,8 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
         onClose();
       } else if (selectedProvider) {
         const setup =
-          selectedCredentialId && selectedCredentialId !== BUILT_IN_CREDENTIAL_CHOICE
-            ? { method: 'browser', data: { credentialProfileId: selectedCredentialId } }
+          credentialId && credentialId !== BUILT_IN_CREDENTIAL_CHOICE
+            ? { method: 'browser', data: { credentialProfileId: credentialId } }
             : { method: 'browser' };
         const added = await resultOf(window.desktop.storage.addConnection(selectedProvider, setup));
         void mutate(CREDENTIALS_LIST_KEY);
@@ -162,15 +160,15 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
   } else if (selectedProvider) {
     content = (
       <CredentialPicker
+        key={selectedProvider}
         provider={selectedProvider}
-        selectedId={selectedCredentialId}
         disabled={authorizing}
         hint={
           <Text size="sm" c="dimmed">
             {t('authorizeHint')}
           </Text>
         }
-        footer={
+        footer={(credentialId) => (
           <>
             {!authorizing && (
               <Button variant="subtle" color="gray" onClick={() => setSelectedProvider(null)}>
@@ -182,14 +180,13 @@ export function StorageSetupModal({ intent, onClose, onChanged, onAuthorized }: 
             </Button>
             <Button
               loading={authorizing}
-              disabled={!selectedCredentialId}
-              onClick={() => void authorize()}
+              disabled={!credentialId}
+              onClick={() => void authorize(credentialId)}
             >
               {t('authorizeInBrowser')}
             </Button>
           </>
-        }
-        onSelect={setSelectedCredentialId}
+        )}
         onBack={() => setSelectedProvider(null)}
         onCancel={dismiss}
       />

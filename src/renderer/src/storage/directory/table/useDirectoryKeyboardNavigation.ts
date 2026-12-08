@@ -10,18 +10,14 @@ interface UseDirectoryKeyboardNavigationOptions {
   tableRef: RefObject<HTMLTableElement | null>;
   scrollElement: HTMLDivElement | null;
   blocked: boolean;
-  virtualized: boolean;
   getPageStep: () => number;
-  syncScrollPadding: () => void;
 }
 
 export function useDirectoryKeyboardNavigation({
   tableRef,
   scrollElement,
   blocked,
-  virtualized,
   getPageStep,
-  syncScrollPadding,
 }: UseDirectoryKeyboardNavigationOptions) {
   const store = useDirectoryListingStore();
 
@@ -36,12 +32,9 @@ export function useDirectoryKeyboardNavigation({
       } else {
         state.setActiveLocator(locator);
       }
-      if (virtualized) {
-        syncScrollPadding();
-      }
       state.requestViewport({ locator, align: 'auto', focus: true });
     },
-    [store, virtualized, syncScrollPadding],
+    [store],
   );
 
   useEffect(() => {
@@ -112,9 +105,6 @@ export function useDirectoryKeyboardNavigation({
       const next = state.rows[nextIndex];
       if (!next) return;
       event.preventDefault();
-      if (virtualized) {
-        syncScrollPadding();
-      }
       state.setActiveLocator(next.entry.ref.locator);
       state.requestViewport({ locator: next.entry.ref.locator, align: 'auto', focus: true });
       return;

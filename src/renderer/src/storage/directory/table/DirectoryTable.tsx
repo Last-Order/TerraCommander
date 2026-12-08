@@ -105,7 +105,6 @@ export function DirectoryTable({
   const rows = useDirectoryListing((state) => state.rows);
   const getRowIndexByLocator = useDirectoryListing((state) => state.getRowIndexByLocator);
   const activeLocator = useDirectoryListing((state) => state.activeLocator);
-  const viewportCommand = useDirectoryListing((state) => state.viewportCommand);
   const drag = useDirectoryDrag({
     blocked: loadingWithoutEntries || hasError || interactionBlocked,
   });
@@ -129,26 +128,22 @@ export function DirectoryTable({
   const pinnedLocators = useMemo(() => {
     const pinned: string[] = [];
     if (activeLocator !== null) pinned.push(activeLocator);
-    if (viewportCommand !== null) pinned.push(viewportCommand.locator);
     if (drag.draggingAnchorLocator !== null) pinned.push(drag.draggingAnchorLocator);
     return pinned;
-  }, [activeLocator, viewportCommand, drag.draggingAnchorLocator]);
-  const { tableRef, enabled, scrollMargin, virtualizer, getPageStep, syncScrollPadding } =
-    useDirectoryVirtualizer({
-      rows,
-      getRowIndexByLocator,
-      scrollElement,
-      pinnedLocators,
-      viewportCommand,
-      onViewportCommandHandled: listingStore.getState().clearViewportCommand,
-    });
+  }, [activeLocator, drag.draggingAnchorLocator]);
+  const { tableRef, enabled, scrollMargin, virtualizer, getPageStep } = useDirectoryVirtualizer({
+    rows,
+    getRowIndexByLocator,
+    scrollElement,
+    activeLocator,
+    pinnedLocators,
+    subscribeViewportRequests: listingStore.subscribeViewportRequests,
+  });
   const { onFocus, onKeyDown } = useDirectoryKeyboardNavigation({
     tableRef,
     scrollElement,
     blocked: loadingWithoutEntries || interactionBlocked,
-    virtualized: enabled,
     getPageStep,
-    syncScrollPadding,
   });
 
   useEffect(() => {

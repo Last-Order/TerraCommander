@@ -20,7 +20,6 @@ export interface DirectorySelectionModifiers {
 export type DirectoryViewportAlignment = 'auto' | 'center';
 
 export interface DirectoryViewportCommand {
-  seq: number;
   locator: string;
   align: DirectoryViewportAlignment;
   focus: boolean;

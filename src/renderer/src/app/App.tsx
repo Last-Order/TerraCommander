@@ -10,17 +10,13 @@ import { UpdateProvider } from '../updates/UpdateController';
 import { colorSchemeManager, defaultColorScheme, theme } from './theme';
 
 export function App({ languagePreference }: { languagePreference: LanguagePreference }) {
-  const [settingsOpened, settings] = useDisclosure();
+  const [settingsOpened, { open: openSettings, close: closeSettings }] = useDisclosure();
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
-
-  const openSettings = useCallback(() => {
-    settings.open();
-  }, [settings]);
 
   const openAbout = useCallback(() => {
     setSettingsTab('about');
-    settings.open();
-  }, [settings]);
+    openSettings();
+  }, [openSettings]);
 
   return (
     <SWRConfig
@@ -40,7 +36,7 @@ export function App({ languagePreference }: { languagePreference: LanguagePrefer
           <StorageWorkspace onOpenSettings={openSettings} />
           <SettingsDialog
             opened={settingsOpened}
-            onClose={settings.close}
+            onClose={closeSettings}
             activeTab={settingsTab}
             onTabChange={setSettingsTab}
             initialPreference={languagePreference}

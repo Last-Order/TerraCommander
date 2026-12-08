@@ -1,10 +1,18 @@
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { useStore } from 'zustand';
 import { AppDialog, AppDialogContent } from '@renderer/components/AppDialog';
 import { summarizeTasks, topLevelEntries } from '@shared/task-selectors';
+import type { UpdateSnapshot } from '@shared/updates';
 import { resultOf } from '../storage/storage-client';
 import { UpdateClient } from './update-client';
 import { UpdateContext } from './update-context';
@@ -19,12 +27,9 @@ interface UpdateProviderProps {
 export function UpdateProvider({ onOpenAbout, children }: UpdateProviderProps) {
   const { t } = useTranslation(['settings', 'common']);
   const [client] = useState(() => new UpdateClient());
-  const snapshot = useStore(client.store, (state) => state.snapshot);
   const [activeTasksConfirm, setActiveTasksConfirm] = useState<number | null>(null);
   const [restarting, setRestarting] = useState(false);
   const shownNoticeKeyRef = useRef<string | null>(null);
-
-  useEffect(() => client.connect(onOpenAbout), [client, onOpenAbout]);
 
   const executeRestart = useCallback(async () => {
     setRestarting(true);
@@ -53,7 +58,11 @@ export function UpdateProvider({ onOpenAbout, children }: UpdateProviderProps) {
     })();
   }, [executeRestart]);
 
-  useEffect(() => {
+  const handleOpenAbout = useEffectEvent(() => {
+    onOpenAbout();
+  });
+
+  const handleSnapshotNotice = useEffectEvent((snapshot: UpdateSnapshot | null) => {
     if (!snapshot) return;
     if (snapshot.phase === 'restarting') {
       notifications.hide(updateReadyNotificationId);
@@ -142,7 +151,21 @@ export function UpdateProvider({ onOpenAbout, children }: UpdateProviderProps) {
         </Stack>
       ),
     });
-  }, [client, onOpenAbout, requestRestart, snapshot, t]);
+  });
+
+  useEffect(() => {
+    const unsubscribeNotice = client.store.subscribe((state, previous) => {
+      if (state.snapshot !== previous.snapshot) {
+        handleSnapshotNotice(state.snapshot);
+      }
+    });
+    const disconnect = client.connect(handleOpenAbout);
+    handleSnapshotNotice(client.store.getState().snapshot);
+    return () => {
+      unsubscribeNotice();
+      disconnect();
+    };
+  }, [client]);
 
   const value = useMemo(
     () => ({ client, requestRestart, openAbout: onOpenAbout }),

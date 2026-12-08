@@ -238,7 +238,7 @@ describe('createDirectoryListingStore', () => {
     disconnectSecond();
   });
 
-  it('sequences viewport commands and only clears matching sequence numbers', async () => {
+  it('dispatches normalized viewport requests to active subscribers', async () => {
     const cache = new DirectoryCache();
     cache.save(parent, createEntries([createEntry('a'), createEntry('b')]));
     const i18n = await createRendererI18n('en');
@@ -254,20 +254,21 @@ describe('createDirectoryListingStore', () => {
       onAuthRequired: vi.fn(),
     });
 
+    const received: unknown[] = [];
+    const unsubscribe = store.subscribeViewportRequests((command) => {
+      received.push(command);
+    });
+
     store.getState().requestViewport({ locator: 'a', align: 'center', focus: false });
-    const first = store.getState().viewportCommand;
-    expect(first).toEqual({ seq: 1, locator: 'a', align: 'center', focus: false });
+    store.getState().requestViewport({ locator: 'b' });
+    expect(received).toEqual([
+      { locator: 'a', align: 'center', focus: false },
+      { locator: 'b', align: 'auto', focus: false },
+    ]);
 
+    unsubscribe();
     store.getState().requestViewport({ locator: 'a', align: 'auto', focus: true });
-    const second = store.getState().viewportCommand;
-    expect(second).toEqual({ seq: 2, locator: 'a', align: 'auto', focus: true });
-
-    // Stale clear must not clobber the newer command.
-    store.getState().clearViewportCommand(1);
-    expect(store.getState().viewportCommand).toEqual(second);
-
-    store.getState().clearViewportCommand(2);
-    expect(store.getState().viewportCommand).toBeNull();
+    expect(received).toHaveLength(2);
   });
 
   it('selects multiple entries with an optional primary locator', async () => {

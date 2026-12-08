@@ -69,7 +69,6 @@ export interface DirectoryListingState {
   selectionSummary: SelectionSummary | null;
   anchorLocator: string | null;
   activeLocator: string | null;
-  viewportCommand: DirectoryViewportCommand | null;
   getRowIndexByLocator: () => ReadonlyMap<string, number>;
   refresh: () => void;
   selectEntry: (locator: string, modifiers: DirectorySelectionModifiers) => void;
@@ -79,11 +78,11 @@ export interface DirectoryListingState {
   selectForContextMenu: (locator: string) => void;
   setActiveLocator: (locator: string | null) => void;
   requestViewport: (request: DirectoryViewportRequest) => void;
-  clearViewportCommand: (seq: number) => void;
 }
 
 export interface DirectoryListingStore extends StoreApi<DirectoryListingState> {
   connect: () => () => void;
+  subscribeViewportRequests: (listener: (command: DirectoryViewportCommand) => void) => () => void;
 }
 
 interface ListingSnapshot {
@@ -193,7 +192,7 @@ export function createDirectoryListingStore({
   let currentRequest: { additions: Map<string, Entry> } | null = null;
   let lastPrunedEntries: DirectoryEntries | undefined =
     initialPhase === 'ready' ? initialEntries : undefined;
-  let viewportSequence = 0;
+  const viewportListeners = new Set<(command: DirectoryViewportCommand) => void>();
 
   let optimisticNames = directoryEffects.getDirectoryRenames(parent);
   let sort = useDirectorySortStore.getState().sort;
@@ -525,7 +524,7 @@ export function createDirectoryListingStore({
     });
   };
 
-  const store = createStore<DirectoryListingState>((set, get) => ({
+  const store = createStore<DirectoryListingState>((_set, get) => ({
     phase: initialPhase,
     entries: initialEntries,
     snapshot: initialSnapshot,
@@ -536,7 +535,6 @@ export function createDirectoryListingStore({
     selectionSummary: null,
     anchorLocator: initialSelection.anchor,
     activeLocator: initialSelection.active,
-    viewportCommand: null,
     getRowIndexByLocator: createLazyRowIndex(initialRows),
 
     refresh: () => {
@@ -568,20 +566,19 @@ export function createDirectoryListingStore({
       applySelectionAction((_state, current) => setActiveDirectoryEntry(current, locator)),
 
     requestViewport: ({ locator, align = 'auto', focus = false }) => {
-      viewportSequence += 1;
-      set({
-        viewportCommand: {
-          seq: viewportSequence,
-          locator,
-          align,
-          focus,
-        },
-      });
+      const command: DirectoryViewportCommand = { locator, align, focus };
+      for (const listener of viewportListeners) listener(command);
     },
-
-    clearViewportCommand: (seq) =>
-      set((state) => (state.viewportCommand?.seq === seq ? { viewportCommand: null } : state)),
   }));
+
+  const subscribeViewportRequests = (
+    listener: (command: DirectoryViewportCommand) => void,
+  ): (() => void) => {
+    viewportListeners.add(listener);
+    return () => {
+      viewportListeners.delete(listener);
+    };
+  };
 
   const connect = (): (() => void) => {
     let active = true;
@@ -629,5 +626,5 @@ export function createDirectoryListingStore({
     };
   };
 
-  return Object.assign(store, { connect });
+  return Object.assign(store, { connect, subscribeViewportRequests });
 }
