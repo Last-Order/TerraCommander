@@ -1,6 +1,6 @@
 {
   "name": "terra-commander",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "private": true,
   "description": "Electron application scaffold",
   "homepage": "https://github.com/Last-Order/TerraCommander",
