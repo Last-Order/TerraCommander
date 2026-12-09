@@ -7,4 +7,8 @@ export {
   type ResolvedCredentialProfile,
 } from './credential-profile-service';
 export { CredentialProfileError, type CredentialServiceErrorCode } from './errors';
-export { getCredentialTypeDefinition, listCredentialTypeDescriptors } from './types';
+export {
+  getCredentialScope,
+  getCredentialTypeDefinition,
+  listCredentialTypeDescriptors,
+} from './types';

@@ -1,7 +1,9 @@
 import type { StorageLabel } from '../storage';
 import type { BrowserResult, StorageProvider } from '../storage-browser';
 
-export const credentialTypes = ['google-oauth-client'] as const;
+export type CredentialScope = 'storage' | 'ai';
+
+export const credentialTypes = ['google-oauth-client', 'google-ai-studio-api-key'] as const;
 export type CredentialType = (typeof credentialTypes)[number];
 
 export type CredentialAttributeValue = string | number | boolean;
@@ -20,6 +22,7 @@ export interface CredentialFieldDescriptor {
 
 export interface CredentialTypeDescriptor {
   readonly type: CredentialType;
+  readonly scope: CredentialScope;
   readonly providers: readonly StorageProvider[];
   readonly fields: readonly CredentialFieldDescriptor[];
   readonly supportsJsonImport?: boolean;
@@ -38,6 +41,7 @@ export interface CredentialProfileSummary {
   readonly type: CredentialType;
   readonly attributes: CredentialAttributes;
   readonly configuredSecrets: readonly string[];
+  readonly secretHints: Readonly<Record<string, string>>;
   readonly usedBy: readonly CredentialUsage[];
   readonly createdAt: string;
   readonly updatedAt: string;

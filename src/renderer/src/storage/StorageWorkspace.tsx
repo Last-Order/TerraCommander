@@ -31,7 +31,13 @@ import classes from './StorageWorkspace.module.css';
 const connectionsListKey = 'storage/connections';
 const connectionsErrorNotification = 'storage-connections-error';
 
-export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function StorageWorkspace({
+  onOpenSettings,
+  onOpenAiSettings,
+}: {
+  onOpenSettings: () => void;
+  onOpenAiSettings: () => void;
+}) {
   const { t, i18n } = useTranslation(['errors', 'storage', 'common']);
   const { t: tStorage } = useTranslation('storage');
   const { mutate: mutateGlobal } = useSWRConfig();
@@ -95,8 +101,9 @@ export function StorageWorkspace({ onOpenSettings }: { onOpenSettings: () => voi
       directoryEffects,
       onAuthRequired: refresh,
       reauthorize,
+      openAiSettings: onOpenAiSettings,
     }),
-    [directoryCache, directoryEffects, refresh, reauthorize],
+    [directoryCache, directoryEffects, refresh, reauthorize, onOpenAiSettings],
   );
 
   const activeTab = useStore(tabsStore, (state) =>

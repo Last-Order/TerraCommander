@@ -1,0 +1,16 @@
+export type DecisionErrorCode =
+  | 'InvalidArgument'
+  | 'NotFound'
+  | 'Unsupported'
+  | 'Cancelled'
+  | 'CredentialStoreUnavailable'
+  | 'PersistenceFailed'
+  | 'StoreInvalid'
+  | 'InvalidResponse'
+  | 'DecisionProfileNotConfigured'
+  | 'DecisionProfileNameExists'
+  | 'DecisionApiKeyInvalid'
+  | 'DecisionRateLimited'
+  | 'DecisionRequestTooLarge'
+  | 'DecisionRequestBlocked'
+  | 'DecisionServiceUnavailable';

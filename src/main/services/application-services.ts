@@ -1,5 +1,8 @@
 import { app } from 'electron';
+import { CredentialProfileService } from '@main/credentials';
 import type { AppLanguage } from '@shared/language';
+import { DecisionPreferences } from './decisions/decision-preferences';
+import type { DecisionService } from './decisions/decision-service';
 import { LazyService } from './lazy-service';
 import { DownloadPreferences } from './preferences/download-preferences';
 import type { StorageServices } from './storage/storage-services';
@@ -13,7 +16,10 @@ export type AccountRuntime = ReturnType<AccountModule['createDesktopAccountServi
 
 /** Lightweight host: constructing it neither loads integrations nor opens their stores. */
 export class ApplicationServices {
+  readonly credentials: LazyService<CredentialProfileService>;
   readonly accounts: LazyService<AccountRuntime>;
+  readonly decisionPreferences: LazyService<DecisionPreferences>;
+  readonly decisions: LazyService<DecisionService>;
   readonly storage: LazyService<StorageServices>;
   readonly downloadPreferences: LazyService<DownloadPreferences>;
   readonly transferPreferences: LazyService<TransferPreferences>;
@@ -61,15 +67,45 @@ export class ApplicationServices {
       },
       dispose: (updates) => updates.dispose(),
     });
-    this.accounts = new LazyService({
+    this.credentials = new LazyService({
       create: async (signal) => {
         await app.whenReady();
         signal.throwIfAborted();
+        return new CredentialProfileService(app.getPath('userData'));
+      },
+      dispose: (credentials) => credentials.dispose(),
+    });
+    this.accounts = new LazyService({
+      create: async (signal) => {
+        const credentialProfiles = await this.credentials.get(signal);
+        signal.throwIfAborted();
         const module = await import('../accounts/runtime/desktop-accounts');
         signal.throwIfAborted();
-        return module.createDesktopAccountServices(getLanguage);
+        return module.createDesktopAccountServices(credentialProfiles, getLanguage);
       },
       dispose: (runtime) => runtime.dispose(),
+    });
+    this.decisionPreferences = new LazyService({
+      create: async (signal) => {
+        await app.whenReady();
+        signal.throwIfAborted();
+        return new DecisionPreferences();
+      },
+      dispose: async () => {},
+    });
+    this.decisions = new LazyService({
+      create: async (signal) => {
+        const [credentialProfiles, preferences] = await Promise.all([
+          this.credentials.get(signal),
+          this.decisionPreferences.get(signal),
+        ]);
+        signal.throwIfAborted();
+        const { createDesktopDecisionService } =
+          await import('../decisions/runtime/desktop-decisions');
+        signal.throwIfAborted();
+        return createDesktopDecisionService(credentialProfiles, preferences);
+      },
+      dispose: (decisions) => decisions.dispose(),
     });
     this.storage = new LazyService({
       create: async (signal) => {
@@ -131,7 +167,10 @@ export class ApplicationServices {
         this.updates.dispose(),
         this.tasks.dispose(),
         this.storage.dispose(),
+        this.decisions.dispose(),
+        this.decisionPreferences.dispose(),
         this.accounts.dispose(),
+        this.credentials.dispose(),
         this.downloadPreferences.dispose(),
         this.transferPreferences.dispose(),
         this.updatePreferences.dispose(),

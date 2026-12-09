@@ -8,6 +8,7 @@ import { createDesktopAccountServices } from '@main/accounts/runtime/desktop-acc
 import { TEST_TIME } from '@main/accounts/testing/fixtures';
 import type { StructuredLogger } from '@main/common/logger';
 import type { OperationContext } from '@main/common/operation-context';
+import { CredentialProfileService } from '@main/credentials';
 import type { GoogleDriveAuthorization } from '@main/storage/providers/google-drive/authorization';
 import { GOOGLE_DRIVE_SCOPES } from '../models';
 import {
@@ -165,7 +166,18 @@ export function accountFixture() {
 
   const createServices = () => {
     mocks.setUserDataPath(directory);
-    const runtime = createDesktopAccountServices();
+    const credentialProfiles = new CredentialProfileService(directory);
+    const desktopRuntime = createDesktopAccountServices(credentialProfiles);
+    const runtime = {
+      ...desktopRuntime,
+      dispose: async () => {
+        try {
+          await desktopRuntime.dispose();
+        } finally {
+          await credentialProfiles.dispose();
+        }
+      },
+    };
     return {
       ...runtime,
       runtime,

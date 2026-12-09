@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import log from 'electron-log/main';
-import { CredentialProfileService } from '@main/credentials';
+import type { CredentialProfileService } from '@main/credentials';
 import { fallbackLanguage, type AppLanguage } from '@shared/language';
 import type { StorageProvider } from '@shared/storage-browser';
 import { AccountCredentialResolver } from '../core/account-credential-resolver';
@@ -12,13 +12,13 @@ import { googleDriveDescriptor } from '../providers/google-drive/descriptor';
 
 /** Opening the shared account store does not evaluate any provider's authentication module. */
 export function createDesktopAccountServices(
+  credentialProfiles: CredentialProfileService,
   getLanguage: () => AppLanguage = () => fallbackLanguage,
 ) {
   const userData = app.getPath('userData');
   const repository = new AccountRepository(userData);
   const credentials = new CredentialStore();
-  const credentialProfiles = new CredentialProfileService(userData);
-  credentialProfiles.setUsageResolver((credentialId) =>
+  const unregisterUsage = credentialProfiles.registerUsageResolver((credentialId) =>
     repository
       .list()
       .filter((record) => record.configuration.credentialProfileId === credentialId)
@@ -50,11 +50,8 @@ export function createDesktopAccountServices(
       accounts.assertAccountAvailable(id),
     ),
     dispose: async () => {
-      try {
-        await accounts.dispose();
-      } finally {
-        await credentialProfiles.dispose();
-      }
+      unregisterUsage();
+      await accounts.dispose();
     },
   };
 }

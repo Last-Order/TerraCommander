@@ -6,19 +6,25 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('electron', () => ({
-  app: { whenReady: mocks.whenReady },
+  app: { whenReady: mocks.whenReady, getPath: () => 'test-user-data' },
 }));
 
 async function loadFreshServices(
   accountsFactory: () => Promise<{ createDesktopAccountServices: ReturnType<typeof vi.fn> }>,
 ) {
   vi.resetModules();
+  const disposeCredentials = vi.fn(async () => undefined);
+  vi.doMock('@main/credentials', () => ({
+    CredentialProfileService: class {
+      dispose = disposeCredentials;
+    },
+  }));
   vi.doMock('../accounts/runtime/desktop-accounts', accountsFactory);
   const [{ ApplicationServices }, { ServiceClosedError }] = await Promise.all([
     import('./application-services'),
     import('./lazy-service'),
   ]);
-  return { ApplicationServices, ServiceClosedError };
+  return { ApplicationServices, ServiceClosedError, disposeCredentials };
 }
 
 function createFakeRuntime() {
@@ -48,6 +54,8 @@ describe('application service ownership', () => {
     await closing;
     expect(mocks.whenReady).not.toHaveBeenCalled();
     await expect(owner.accounts.get()).rejects.toBeInstanceOf(ServiceClosedError);
+    await expect(owner.credentials.get()).rejects.toBeInstanceOf(ServiceClosedError);
+    await expect(owner.decisions.get()).rejects.toBeInstanceOf(ServiceClosedError);
     await expect(owner.tasks.get()).rejects.toBeInstanceOf(ServiceClosedError);
   });
 
@@ -57,7 +65,7 @@ describe('application service ownership', () => {
     const fakeRuntime = createFakeRuntime();
     const createDesktopAccountServices = vi.fn(() => fakeRuntime);
     const loadAccounts = vi.fn(async () => ({ createDesktopAccountServices }));
-    const { ApplicationServices } = await loadFreshServices(loadAccounts);
+    const { ApplicationServices, disposeCredentials } = await loadFreshServices(loadAccounts);
 
     const owner = new ApplicationServices();
     const first = owner.accounts.get();
@@ -70,6 +78,7 @@ describe('application service ownership', () => {
     expect(await runtime.accounts.list()).toEqual([]);
     await owner.dispose();
     expect(fakeRuntime.dispose).toHaveBeenCalledTimes(1);
+    expect(disposeCredentials).toHaveBeenCalledTimes(1);
   });
 
   it('does not load an integration after shutdown starts while Electron is becoming ready', async () => {

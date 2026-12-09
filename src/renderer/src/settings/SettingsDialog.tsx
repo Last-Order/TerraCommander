@@ -6,13 +6,15 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { ArrowDownUp, Info, KeyRound, SlidersHorizontal } from 'lucide-react';
+import { ArrowDownUp, Info, KeyRound, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppDialog } from '@renderer/components/AppDialog';
 import { languagePreferences, type LanguagePreference } from '@shared/language';
 import { hasPendingUpdate } from '@shared/updates';
 import { CredentialManagerSection } from '../credentials/CredentialManagerSection';
+import { DecisionBehaviorSection } from '../decisions/DecisionBehaviorSection';
+import { DecisionSettingsSection } from '../decisions/DecisionSettingsSection';
 import { resultOf } from '../storage/storage-client';
 import { useUpdateSnapshot } from '../updates/update-context';
 import { AboutSection } from './AboutSection';
@@ -22,7 +24,7 @@ import classes from './SettingsDialog.module.css';
 
 const languageErrorNotification = 'settings-language-error';
 
-export type SettingsTab = 'general' | 'transfers' | 'credentials' | 'about';
+export type SettingsTab = 'general' | 'transfers' | 'credentials' | 'ai' | 'about';
 
 interface SettingsDialogProps {
   opened: boolean;
@@ -76,6 +78,7 @@ export function SettingsDialog({
             value === 'general' ||
             value === 'transfers' ||
             value === 'credentials' ||
+            value === 'ai' ||
             value === 'about'
           ) {
             onTabChange(value);
@@ -109,6 +112,14 @@ export function SettingsDialog({
             leftSection={<KeyRound size={16} strokeWidth={1.5} aria-hidden="true" />}
           >
             {t('credentials')}
+          </Tabs.Tab>
+          <Tabs.Tab
+            className={classes.category}
+            classNames={{ tabLabel: classes.categoryLabel }}
+            value="ai"
+            leftSection={<Sparkles size={16} strokeWidth={1.5} aria-hidden="true" />}
+          >
+            {t('ai')}
           </Tabs.Tab>
           <Tabs.Tab
             className={classes.category}
@@ -163,6 +174,12 @@ export function SettingsDialog({
         </Tabs.Panel>
         <Tabs.Panel className={classes.panel} value="credentials">
           <CredentialManagerSection />
+        </Tabs.Panel>
+        <Tabs.Panel className={classes.panel} value="ai">
+          <Stack gap="xl">
+            <DecisionSettingsSection />
+            <DecisionBehaviorSection />
+          </Stack>
         </Tabs.Panel>
         <Tabs.Panel className={classes.panel} value="about">
           <AboutSection />

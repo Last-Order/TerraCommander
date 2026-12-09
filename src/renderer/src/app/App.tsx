@@ -18,6 +18,11 @@ export function App({ languagePreference }: { languagePreference: LanguagePrefer
     openSettings();
   }, [openSettings]);
 
+  const openAiSettings = useCallback(() => {
+    setSettingsTab('ai');
+    openSettings();
+  }, [openSettings]);
+
   return (
     <SWRConfig
       value={{
@@ -33,7 +38,7 @@ export function App({ languagePreference }: { languagePreference: LanguagePrefer
       >
         <Notifications position="top-right" />
         <UpdateProvider onOpenAbout={openAbout}>
-          <StorageWorkspace onOpenSettings={openSettings} />
+          <StorageWorkspace onOpenSettings={openSettings} onOpenAiSettings={openAiSettings} />
           <SettingsDialog
             opened={settingsOpened}
             onClose={closeSettings}

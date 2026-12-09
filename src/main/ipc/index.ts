@@ -14,6 +14,7 @@ import {
 import type { StorageBrowser } from '../services/storage/storage-browser';
 import { entryRefSchema } from '../storage/core/validation';
 import { registerCredentialsIpc } from './credentials';
+import { registerDecisionIpc } from './decisions';
 import { registerDownloadIpc } from './downloads';
 import { createTrustedIpc } from './helpers';
 import { registerSettingsIpc } from './settings';
@@ -99,6 +100,7 @@ export function registerIpcHandlers(
 
   registerSettingsIpc(ipc, services);
   registerCredentialsIpc(ipc, services);
+  registerDecisionIpc(ipc, entryUrl, services);
   registerDownloadIpc(ipc);
   registerTaskIpc(ipc, entryUrl, services);
   registerUpdateIpc(ipc, entryUrl, services);

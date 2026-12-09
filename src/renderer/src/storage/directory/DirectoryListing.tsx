@@ -1,5 +1,13 @@
 import { VisuallyHidden } from '@mantine/core';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entry } from '@shared/storage';
 import { DirectoryContextMenu } from './actions/DirectoryContextMenu';
@@ -8,6 +16,8 @@ import { useDirectoryClipboard } from './actions/useDirectoryClipboard';
 import { useDirectoryCommands } from './actions/useDirectoryCommands';
 import { useDirectoryContextMenu } from './actions/useDirectoryContextMenu';
 import { useDirectoryUpload } from './actions/useDirectoryUpload';
+import { DirectoryAiSelect } from './ai-select/DirectoryAiSelect';
+import { useDirectoryAiSelect } from './ai-select/useDirectoryAiSelect';
 import { useCurrentDirectory } from './current-directory-context';
 import { DirectoryStatus } from './DirectoryStatus';
 import { DirectoryToolbar } from './DirectoryToolbar';
@@ -112,12 +122,37 @@ export function DirectoryListing({
     },
     [listingStore, closeMenu],
   );
+  const closeAiSelectRef = useRef<() => void>(() => {});
+  const closeSearchRef = useRef<() => void>(() => {});
+
+  const handleSearchOpen = useCallback(() => {
+    closeMenu();
+    closeAiSelectRef.current();
+  }, [closeMenu]);
+
+  const handleAiSelectOpen = useCallback(() => {
+    closeMenu();
+    closeSearchRef.current();
+  }, [closeMenu]);
+
   const search = useDirectorySearch({
     rows,
-    onOpen: closeMenu,
+    onOpen: handleSearchOpen,
     onClose: () => moreButton.current?.focus(),
     onMatch: selectSearchMatch,
     onSelectAll: selectAllSearchMatches,
+  });
+  const aiSelectEnabled = phase === 'ready' && rows.length > 0;
+  const aiSelect = useDirectoryAiSelect({
+    rows,
+    enabled: aiSelectEnabled,
+    onOpen: handleAiSelectOpen,
+    onClose: () => moreButton.current?.focus(),
+    onApplySelection: selectAllSearchMatches,
+  });
+  useEffect(() => {
+    closeSearchRef.current = search.close;
+    closeAiSelectRef.current = aiSelect.close;
   });
   const clipboard = useDirectoryClipboard({
     blocked: loadingWithoutEntries || error !== null,
@@ -132,6 +167,9 @@ export function DirectoryListing({
     modals,
     clipboard,
     searchOpened: search.opened,
+    aiSelectEnabled,
+    aiSelectOpened: aiSelect.opened,
+    onAiSelect: aiSelect.open,
     onNavigateUp,
   });
 
@@ -191,6 +229,7 @@ export function DirectoryListing({
           }}
         >
           <DirectorySearch search={search} />
+          <DirectoryAiSelect controller={aiSelect} hasSelection={selectedEntries.length > 0} />
           <DirectoryStatus
             error={entries.size === 0 ? error : null}
             empty={snapshot?.size === 0}

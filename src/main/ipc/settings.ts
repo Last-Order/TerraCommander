@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { channels } from '@shared/contracts';
 import { settingKeys, type AppSettingsMap, type SettingKey } from '@shared/settings';
 import type { ApplicationServices } from '../services/application-services';
+import {
+  decisionConfirmBeforeSelectSchema,
+  decisionContextFieldsSchema,
+} from '../services/decisions/decision-preferences';
 import { transferConcurrencySchema } from '../services/tasks/transfer-preferences';
 import { updateBooleanSettingSchema } from '../services/updates/update-preferences';
 import { StorageError } from '../storage';
@@ -44,6 +48,18 @@ const settingDefinitions: { [K in SettingKey]: SettingDefinition<K> } = {
     get: async (services) => (await services.updatePreferences.get()).get().includePrereleases,
     set: async (services, value) =>
       (await services.updatePreferences.get()).setIncludePrereleases(value).includePrereleases,
+  },
+  'decisions.contextFields': {
+    schema: decisionContextFieldsSchema,
+    get: async (services) => (await services.decisionPreferences.get()).get().contextFields,
+    set: async (services, value) =>
+      (await services.decisionPreferences.get()).setContextFields(value).contextFields,
+  },
+  'decisions.confirmBeforeSelect': {
+    schema: decisionConfirmBeforeSelectSchema,
+    get: async (services) => (await services.decisionPreferences.get()).get().confirmBeforeSelect,
+    set: async (services, value) =>
+      (await services.decisionPreferences.get()).setConfirmBeforeSelect(value).confirmBeforeSelect,
   },
 };
 

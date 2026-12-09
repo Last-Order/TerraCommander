@@ -42,6 +42,9 @@ interface DirectoryCommandsOptions {
   modals: DirectoryCommandModals;
   clipboard: DirectoryCommandClipboard;
   searchOpened: boolean;
+  aiSelectEnabled: boolean;
+  aiSelectOpened: boolean;
+  onAiSelect: () => void;
   onNavigateUp?: (() => void) | undefined;
 }
 
@@ -55,6 +58,9 @@ export function useDirectoryCommands({
   modals,
   clipboard,
   searchOpened,
+  aiSelectEnabled,
+  aiSelectOpened,
+  onAiSelect,
   onNavigateUp,
 }: DirectoryCommandsOptions) {
   const { t } = useTranslation('storage');
@@ -179,17 +185,24 @@ export function useDirectoryCommands({
     },
     { key: 'F5', onTrigger: reload, enabled: !loading, allowInEditable: true },
     { key: 'a', ctrlKey: true, onTrigger: selectAllEntries, enabled: phase !== 'error' },
-    ...(!searchOpened && clipboard.isCutActive
+    ...(!searchOpened && !aiSelectOpened && clipboard.isCutActive
       ? [{ key: 'Escape', onTrigger: clipboard.clear }]
       : []),
   ]);
 
+  const openAiSelect = runAfterClosingMenu(() => {
+    if (!aiSelectEnabled) return;
+    onAiSelect();
+  });
+
   const blankActions: DirectoryBlankActions = {
     createDirectoryEnabled,
     canPaste: clipboard.canPaste,
+    aiSelectEnabled,
     refreshDisabled: loading,
     onCreateDirectory: openCreateDirectory,
     onPaste: pasteSelection,
+    onAiSelect: openAiSelect,
     onRefresh: reload,
   };
 

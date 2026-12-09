@@ -118,7 +118,9 @@ describe('CredentialProfileService', () => {
     const usages: CredentialUsage[] = [
       { connectionId: 'conn-1', provider: 'google-drive', name: 'alice@example.test' },
     ];
-    service.setUsageResolver((id) => (id === created.id ? usages : []));
+    const unregisterUsage = service.registerUsageResolver((id) =>
+      id === created.id ? usages : [],
+    );
     const updates = vi.fn();
     service.subscribeUpdates(updates);
 
@@ -140,7 +142,7 @@ describe('CredentialProfileService', () => {
     });
 
     // Once unused, immutable fields and deletion are unlocked.
-    service.setUsageResolver(() => []);
+    unregisterUsage();
     await service.update({ id: created.id, attributes: { clientId: secondClientId } });
     await service.remove(created.id);
     await service.dispose();
@@ -194,6 +196,33 @@ describe('CredentialProfileService', () => {
     expect(() => service.parseImport('google-oauth-client', '{not json')).toThrow(
       expect.objectContaining({ code: 'InvalidCredentialImport' }),
     );
+    await service.dispose();
+  });
+
+  it('isolates storage and ai scopes for listing, types, and name uniqueness while exposing secret hints', async () => {
+    const { service } = createService();
+    const storageProfile = await service.create({
+      name: 'Personal Google',
+      type: 'google-oauth-client',
+      attributes: { clientId },
+      secrets: { clientSecret: 'oauth-secret-4321' },
+    });
+    const aiProfile = await service.create({
+      name: 'Personal Google',
+      type: 'google-ai-studio-api-key',
+      attributes: {},
+      secrets: { apiKey: 'AIzaSyGeminiKey9876' },
+    });
+
+    expect(storageProfile.secretHints).toEqual({ clientSecret: '••••4321' });
+    expect(aiProfile.secretHints).toEqual({ apiKey: '••••9876' });
+    expect(service.listTypes('storage').map((item) => item.type)).toEqual(['google-oauth-client']);
+    expect(service.listTypes('ai').map((item) => item.type)).toEqual(['google-ai-studio-api-key']);
+    expect((await service.list('storage')).map((item) => item.id)).toEqual([storageProfile.id]);
+    expect((await service.list('ai')).map((item) => item.id)).toEqual([aiProfile.id]);
+    expect((await service.resolve(aiProfile.id, 'google-ai-studio-api-key')).secrets).toEqual({
+      apiKey: 'AIzaSyGeminiKey9876',
+    });
     await service.dispose();
   });
 });

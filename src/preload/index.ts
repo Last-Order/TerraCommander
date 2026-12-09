@@ -32,6 +32,19 @@ const api: DesktopApi = {
     parseImport: (type, content) =>
       ipcRenderer.invoke(channels.parseCredentialImport, type, content),
   },
+  decisions: {
+    getCatalog: () => ipcRenderer.invoke(channels.getDecisionCatalog),
+    getProfiles: () => ipcRenderer.invoke(channels.getDecisionProfiles),
+    createProfile: (request) => ipcRenderer.invoke(channels.createDecisionProfile, request),
+    updateProfile: (request) => ipcRenderer.invoke(channels.updateDecisionProfile, request),
+    removeProfile: (id) => ipcRenderer.invoke(channels.removeDecisionProfile, id),
+    setActiveProfile: (id) => ipcRenderer.invoke(channels.setActiveDecisionProfile, id),
+    testProfile: (id) => ipcRenderer.invoke(channels.testDecisionProfile, id),
+    testConnection: (request) => ipcRenderer.invoke(channels.testDecisionConnection, request),
+    selectEntries: (request) => ipcRenderer.invoke(channels.selectDirectoryEntries, request),
+    cancelSelection: (requestId) =>
+      ipcRenderer.invoke(channels.cancelDirectorySelection, requestId),
+  },
   storage: {
     listConnections: () => ipcRenderer.invoke(channels.listConnections),
     listSpaces: (id, refresh) => ipcRenderer.invoke(channels.listSpaces, id, refresh),

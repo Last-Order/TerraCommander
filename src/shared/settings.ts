@@ -1,3 +1,4 @@
+import type { DecisionContextField } from './decisions';
 import type { BrowserResult } from './storage-browser';
 
 export const settingKeys = [
@@ -5,6 +6,8 @@ export const settingKeys = [
   'transfers.concurrencyLimit',
   'updates.autoDownload',
   'updates.includePrereleases',
+  'decisions.contextFields',
+  'decisions.confirmBeforeSelect',
 ] as const;
 
 export type SettingKey = (typeof settingKeys)[number];
@@ -14,6 +17,8 @@ export interface AppSettingsMap {
   'transfers.concurrencyLimit': number;
   'updates.autoDownload': boolean;
   'updates.includePrereleases': boolean;
+  'decisions.contextFields': DecisionContextField[];
+  'decisions.confirmBeforeSelect': boolean;
 }
 
 export interface SettingsApi {

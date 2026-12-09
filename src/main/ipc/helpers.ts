@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { BrowserResult } from '@shared/storage-browser';
 import { AccountError } from '../accounts/core/errors';
 import { CredentialProfileError } from '../credentials';
+import { DecisionError } from '../decisions';
 import { isTrustedRenderer } from '../security';
 import { DownloadPreferenceError } from '../services/preferences/download-preferences';
 import { normalizeStorageError } from '../storage/core/errors';
@@ -52,6 +53,7 @@ export function createTrustedIpc(
           code:
             error instanceof AccountError ||
             error instanceof CredentialProfileError ||
+            error instanceof DecisionError ||
             error instanceof DownloadPreferenceError
               ? error.code
               : normalizeStorageError(error).code,

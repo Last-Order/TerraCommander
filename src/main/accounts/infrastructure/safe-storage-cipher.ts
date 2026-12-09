@@ -1,12 +1,13 @@
-import { safeStorage } from 'electron';
+import { SafeStorageCipher } from '@main/common/safe-storage-cipher';
 import { AccountError } from '../core/errors';
 
 /** No application-owned encryption key or plaintext fallback is stored alongside the file. */
 export class SafeStorageAccountCipher {
+  private readonly cipher = new SafeStorageCipher();
+
   async encrypt(plaintext: string): Promise<string> {
     try {
-      await this.assertAvailable();
-      return (await safeStorage.encryptStringAsync(plaintext)).toString('base64');
+      return await this.cipher.encrypt(plaintext);
     } catch (error) {
       throw new AccountError('CredentialStoreUnavailable', error);
     }
@@ -14,21 +15,9 @@ export class SafeStorageAccountCipher {
 
   async decrypt(ciphertext: string): Promise<{ plaintext: string; needsReEncryption: boolean }> {
     try {
-      await this.assertAvailable();
-      const bytes = Buffer.from(ciphertext, 'base64');
-      if (!bytes.length || bytes.toString('base64') !== ciphertext) {
-        throw new AccountError('CredentialStoreUnavailable');
-      }
-      const result = await safeStorage.decryptStringAsync(bytes);
-      return { plaintext: result.result, needsReEncryption: result.shouldReEncrypt };
+      return await this.cipher.decrypt(ciphertext);
     } catch (error) {
       throw new AccountError('CredentialStoreUnavailable', error);
-    }
-  }
-
-  private async assertAvailable(): Promise<void> {
-    if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-      throw new AccountError('CredentialStoreUnavailable');
     }
   }
 }

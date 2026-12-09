@@ -8,6 +8,7 @@ import {
   Info,
   RefreshCw,
   Scissors,
+  Sparkles,
   SquarePen,
   Trash2,
 } from 'lucide-react';
@@ -22,9 +23,11 @@ import type { DirectoryContextMenuState } from './useDirectoryContextMenu';
 export interface DirectoryBlankActions {
   createDirectoryEnabled: boolean;
   canPaste: boolean;
+  aiSelectEnabled: boolean;
   refreshDisabled: boolean;
   onCreateDirectory: () => void;
   onPaste: () => void;
+  onAiSelect: () => void;
   onRefresh: () => void;
 }
 
@@ -44,9 +47,11 @@ function DirectoryBlankMenuItems({ actions }: { actions: DirectoryBlankActions }
   const {
     createDirectoryEnabled,
     canPaste,
+    aiSelectEnabled,
     refreshDisabled,
     onCreateDirectory,
     onPaste,
+    onAiSelect,
     onRefresh,
   } = actions;
 
@@ -72,6 +77,14 @@ function DirectoryBlankMenuItems({ actions }: { actions: DirectoryBlankActions }
         </Menu.Item>
       )}
       {(canCreateDirectory || canPaste) && <Menu.Divider />}
+      <Menu.Item
+        disabled={!aiSelectEnabled}
+        aria-keyshortcuts="Control+Shift+F"
+        leftSection={<Sparkles size={16} strokeWidth={1.5} aria-hidden="true" />}
+        onClick={onAiSelect}
+      >
+        {t('aiSelectMenuItem')}
+      </Menu.Item>
       <Menu.Item
         disabled={refreshDisabled}
         aria-keyshortcuts="F5"

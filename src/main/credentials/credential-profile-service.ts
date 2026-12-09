@@ -4,6 +4,7 @@ import type {
   CreateCredentialProfileRequest,
   CredentialAttributes,
   CredentialProfileSummary,
+  CredentialScope,
   CredentialSecrets,
   CredentialType,
   CredentialTypeDescriptor,
@@ -13,11 +14,16 @@ import type {
 } from '@shared/credentials';
 import { nowIso } from '@shared/date';
 import {
+  buildCredentialSecretHints,
   CredentialProfileRepository,
   type CredentialProfileRecord,
 } from './credential-profile-repository';
 import { CredentialProfileError } from './errors';
-import { getCredentialTypeDefinition, listCredentialTypeDescriptors } from './types';
+import {
+  getCredentialScope,
+  getCredentialTypeDefinition,
+  listCredentialTypeDescriptors,
+} from './types';
 
 export interface ResolvedCredentialProfile {
   readonly id: string;
@@ -34,14 +40,17 @@ type UpdateListener = (credentialId: string, type: CredentialType) => void;
 export class CredentialProfileService {
   private readonly repository: CredentialProfileRepository;
   private readonly updateListeners = new Set<UpdateListener>();
-  private usageResolver: UsageResolver = () => [];
+  private readonly usageResolvers = new Set<UsageResolver>();
 
   constructor(directory: string) {
     this.repository = new CredentialProfileRepository(directory);
   }
 
-  setUsageResolver(resolver: UsageResolver): void {
-    this.usageResolver = resolver;
+  registerUsageResolver(resolver: UsageResolver): () => void {
+    this.usageResolvers.add(resolver);
+    return () => {
+      this.usageResolvers.delete(resolver);
+    };
   }
 
   subscribeUpdates(listener: UpdateListener): () => void {
@@ -51,14 +60,37 @@ export class CredentialProfileService {
     };
   }
 
-  listTypes(): CredentialTypeDescriptor[] {
-    return listCredentialTypeDescriptors();
+  listTypes(scope?: CredentialScope): CredentialTypeDescriptor[] {
+    return listCredentialTypeDescriptors(scope);
   }
 
-  async list(type?: CredentialType): Promise<CredentialProfileSummary[]> {
-    const records = this.repository.list(type);
+  scopeOf(id: string): CredentialScope {
+    return getCredentialScope(this.repository.get(id).type);
+  }
+
+  /** Memory-only lookup for non-secret summary fields without decrypting secrets. */
+  peekSummary(id: string): Omit<CredentialProfileSummary, 'usedBy'> | undefined {
+    try {
+      const record = this.repository.get(id);
+      return {
+        id: record.id,
+        name: record.name,
+        type: record.type,
+        attributes: structuredClone(record.attributes),
+        configuredSecrets: [...record.configuredSecrets],
+        secretHints: structuredClone(record.secretHints ?? {}),
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  async list(scope?: CredentialScope): Promise<CredentialProfileSummary[]> {
+    const records = this.repository.list(scope);
     const summaries = await Promise.all(
-      records.map(async (record) => this.summarize(record, await this.usageResolver(record.id))),
+      records.map(async (record) => this.summarize(record, await this.resolveUsage(record.id))),
     );
     return summaries.toSorted((a, b) => a.name.localeCompare(b.name));
   }
@@ -80,12 +112,14 @@ export class CredentialProfileService {
       secrets,
       ctx,
     );
+    const secretHints = buildCredentialSecretHints(secrets);
     const record: CredentialProfileRecord = {
       id,
       name,
       type: request.type,
       attributes,
       configuredSecrets: Object.keys(secrets).toSorted(),
+      ...(Object.keys(secretHints).length > 0 ? { secretHints } : {}),
       ...(encryptedSecrets ? { encryptedSecrets } : {}),
       createdAt: now,
       updatedAt: now,
@@ -101,7 +135,7 @@ export class CredentialProfileService {
   ): Promise<CredentialProfileSummary> {
     const existing = this.repository.get(request.id);
     const definition = getCredentialTypeDefinition(existing.type);
-    const usedBy = await this.usageResolver(existing.id);
+    const usedBy = await this.resolveUsage(existing.id);
 
     const nextName = request.name !== undefined ? this.validateName(request.name) : existing.name;
     const nextAttributes =
@@ -126,6 +160,7 @@ export class CredentialProfileService {
     const hasSecretEdits = request.secrets !== undefined && Object.keys(request.secrets).length > 0;
     let encryptedSecrets = existing.encryptedSecrets;
     let configuredSecrets = existing.configuredSecrets;
+    let secretHints = existing.secretHints;
 
     if (attributesChanged || hasSecretEdits) {
       const opened = await this.repository.decryptSecrets(existing, ctx);
@@ -142,6 +177,8 @@ export class CredentialProfileService {
         ctx,
       );
       configuredSecrets = Object.keys(validatedSecrets).toSorted();
+      const nextHints = buildCredentialSecretHints(validatedSecrets);
+      secretHints = Object.keys(nextHints).length > 0 ? nextHints : undefined;
     }
 
     const updated: CredentialProfileRecord = {
@@ -150,6 +187,7 @@ export class CredentialProfileService {
       type: existing.type,
       attributes: nextAttributes,
       configuredSecrets,
+      ...(secretHints ? { secretHints } : {}),
       ...(encryptedSecrets ? { encryptedSecrets } : {}),
       createdAt: existing.createdAt,
       updatedAt: nowIso(),
@@ -171,7 +209,7 @@ export class CredentialProfileService {
 
   async remove(id: string, ctx: OperationContext = {}): Promise<void> {
     const existing = this.repository.get(id);
-    const usedBy = await this.usageResolver(id);
+    const usedBy = await this.resolveUsage(id);
     if (usedBy.length > 0) {
       throw new CredentialProfileError('CredentialInUse');
     }
@@ -215,6 +253,14 @@ export class CredentialProfileService {
 
   dispose(): Promise<void> {
     return this.repository.flush();
+  }
+
+  private async resolveUsage(credentialId: string): Promise<CredentialUsage[]> {
+    if (this.usageResolvers.size === 0) return [];
+    const results = await Promise.all(
+      [...this.usageResolvers].map((resolver) => Promise.resolve(resolver(credentialId))),
+    );
+    return results.flat();
   }
 
   private validateName(name: string): string {
@@ -270,6 +316,7 @@ export class CredentialProfileService {
       type: record.type,
       attributes: structuredClone(record.attributes),
       configuredSecrets: [...record.configuredSecrets],
+      secretHints: structuredClone(record.secretHints ?? {}),
       usedBy: structuredClone([...usedBy]),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { channels } from '@shared/contracts';
 import { credentialTypes } from '@shared/credentials';
+import { CredentialProfileError, getCredentialScope } from '../credentials';
 import type { ApplicationServices } from '../services/application-services';
 import type { TrustedIpc } from './helpers';
 
@@ -24,29 +25,48 @@ const updateCredentialSchema = z.strictObject({
   secrets: secretsSchema.optional(),
 });
 
+function assertStorageCredentialType(type: (typeof credentialTypes)[number]): void {
+  if (getCredentialScope(type) !== 'storage') {
+    throw new CredentialProfileError('InvalidArgument');
+  }
+}
+
 export function registerCredentialsIpc(ipc: TrustedIpc, services: ApplicationServices): void {
-  ipc.handle(channels.listCredentialTypes, noArguments, async () => {
+  // Ensures storage-account usage resolvers are attached before inspecting or removing storage credentials.
+  async function getStorageCredentials() {
     const { credentialProfiles } = await services.accounts.get();
-    return credentialProfiles.listTypes();
+    return credentialProfiles;
+  }
+
+  ipc.handle(channels.listCredentialTypes, noArguments, async () => {
+    const credentialProfiles = await services.credentials.get();
+    return credentialProfiles.listTypes('storage');
   });
 
   ipc.handle(channels.listCredentials, noArguments, async () => {
-    const { credentialProfiles } = await services.accounts.get();
-    return credentialProfiles.list();
+    const credentialProfiles = await getStorageCredentials();
+    return credentialProfiles.list('storage');
   });
 
   ipc.handle(channels.createCredential, z.tuple([createCredentialSchema]), async (_w, request) => {
-    const { credentialProfiles } = await services.accounts.get();
+    assertStorageCredentialType(request.type);
+    const credentialProfiles = await getStorageCredentials();
     return credentialProfiles.create(request);
   });
 
   ipc.handle(channels.updateCredential, z.tuple([updateCredentialSchema]), async (_w, request) => {
-    const { credentialProfiles } = await services.accounts.get();
+    const credentialProfiles = await getStorageCredentials();
+    if (credentialProfiles.scopeOf(request.id) !== 'storage') {
+      throw new CredentialProfileError('NotFound');
+    }
     return credentialProfiles.update(request);
   });
 
   ipc.handle(channels.removeCredential, z.tuple([z.uuid()]), async (_w, id) => {
-    const { credentialProfiles } = await services.accounts.get();
+    const credentialProfiles = await getStorageCredentials();
+    if (credentialProfiles.scopeOf(id) !== 'storage') {
+      throw new CredentialProfileError('NotFound');
+    }
     await credentialProfiles.remove(id);
   });
 
@@ -54,7 +74,8 @@ export function registerCredentialsIpc(ipc: TrustedIpc, services: ApplicationSer
     channels.parseCredentialImport,
     z.tuple([credentialTypeSchema, z.string().min(1).max(65_536)]),
     async (_w, type, content) => {
-      const { credentialProfiles } = await services.accounts.get();
+      assertStorageCredentialType(type);
+      const credentialProfiles = await services.credentials.get();
       return credentialProfiles.parseImport(type, content);
     },
   );

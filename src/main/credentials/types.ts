@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   type CredentialAttributes,
+  type CredentialScope,
   type CredentialSecrets,
   type CredentialType,
   type CredentialTypeDescriptor,
@@ -23,6 +24,12 @@ const googleOAuthAttributesSchema = z.strictObject({
 
 const googleOAuthSecretsSchema = z.strictObject({
   clientSecret: z.string().trim().min(1).max(4096).optional(),
+});
+
+const geminiApiKeyAttributesSchema = z.strictObject({});
+
+const geminiApiKeySecretsSchema = z.strictObject({
+  apiKey: z.string().trim().min(1).max(4096),
 });
 
 const googleDesktopJsonSchema = z.object({
@@ -69,6 +76,7 @@ const definitions: Record<CredentialType, CredentialTypeDefinition> = {
   'google-oauth-client': {
     descriptor: {
       type: 'google-oauth-client',
+      scope: 'storage',
       providers: ['google-drive'],
       supportsJsonImport: true,
       fields: [
@@ -94,14 +102,40 @@ const definitions: Record<CredentialType, CredentialTypeDefinition> = {
     },
     parseImport: parseGoogleDesktopJson,
   },
+  'google-ai-studio-api-key': {
+    descriptor: {
+      type: 'google-ai-studio-api-key',
+      scope: 'ai',
+      providers: [],
+      fields: [
+        {
+          key: 'apiKey',
+          kind: 'secret',
+          required: true,
+          secret: true,
+        },
+      ],
+    },
+    validateAttributes: (input) => parseWithSchema(geminiApiKeyAttributesSchema, input),
+    validateSecrets: (input) => {
+      const parsed = parseWithSchema(geminiApiKeySecretsSchema, input);
+      return { apiKey: parsed.apiKey };
+    },
+  },
 };
 
-export function listCredentialTypeDescriptors(): CredentialTypeDescriptor[] {
-  return Object.values(definitions).map((definition) => structuredClone(definition.descriptor));
+export function listCredentialTypeDescriptors(scope?: CredentialScope): CredentialTypeDescriptor[] {
+  return Object.values(definitions)
+    .filter((definition) => scope === undefined || definition.descriptor.scope === scope)
+    .map((definition) => structuredClone(definition.descriptor));
 }
 
 export function getCredentialTypeDefinition(type: CredentialType): CredentialTypeDefinition {
   const definition = definitions[type];
   if (!definition) throw new CredentialProfileError('Unsupported');
   return definition;
+}
+
+export function getCredentialScope(type: CredentialType): CredentialScope {
+  return getCredentialTypeDefinition(type).descriptor.scope;
 }

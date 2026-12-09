@@ -47,7 +47,11 @@ interface MoreButtonProps {
 
 function MoreButton({ buttonRef, actions }: MoreButtonProps) {
   const { t } = useTranslation('storage');
-  const disabled = !actions.createDirectoryEnabled && !actions.canPaste && actions.refreshDisabled;
+  const disabled =
+    !actions.createDirectoryEnabled &&
+    !actions.canPaste &&
+    !actions.aiSelectEnabled &&
+    actions.refreshDisabled;
 
   return (
     <Menu position="bottom-end" withinPortal>

@@ -1,5 +1,6 @@
 import type { AccountErrorCode, AccountSetupRequest } from './accounts';
 import type { CredentialErrorCode, CredentialType } from './credentials';
+import type { DecisionErrorCode } from './decisions';
 import type { DownloadErrorCode } from './downloads';
 import type { EntryPage, EntryRef, Space, StorageErrorCode, StorageLabel } from './storage';
 
@@ -31,6 +32,7 @@ export interface SpaceChoice {
 export type BrowserErrorCode =
   | AccountErrorCode
   | CredentialErrorCode
+  | DecisionErrorCode
   | StorageErrorCode
   | DownloadErrorCode;
 export type BrowserErrorKey = Uncapitalize<BrowserErrorCode>;

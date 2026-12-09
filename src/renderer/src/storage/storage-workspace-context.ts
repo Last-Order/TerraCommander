@@ -7,6 +7,7 @@ export interface StorageWorkspaceContextValue {
   directoryEffects: DirectoryEffectsStore;
   onAuthRequired: () => void;
   reauthorize: (connectionId: string) => void;
+  openAiSettings: () => void;
 }
 
 export const StorageWorkspaceContext = createContext<StorageWorkspaceContextValue | null>(null);

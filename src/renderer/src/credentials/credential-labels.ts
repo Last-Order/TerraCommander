@@ -8,6 +8,8 @@ export function credentialTypeLabel(type: CredentialType, t: TFunction<'credenti
   switch (type) {
     case 'google-oauth-client':
       return t('typeGoogleOAuthClient');
+    case 'google-ai-studio-api-key':
+      return 'Google AI Studio API Key';
   }
 }
 
@@ -18,6 +20,8 @@ export function credentialTypeOptionLabel(
   switch (type) {
     case 'google-oauth-client':
       return t('typeGoogleOAuthClientOption');
+    case 'google-ai-studio-api-key':
+      return 'Google AI Studio API Key';
   }
 }
 
@@ -28,6 +32,8 @@ export function credentialTypeDescription(
   switch (type) {
     case 'google-oauth-client':
       return t('typeGoogleOAuthClientDescription');
+    case 'google-ai-studio-api-key':
+      return 'Google AI Studio API Key';
   }
 }
 

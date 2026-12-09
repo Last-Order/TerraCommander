@@ -7,6 +7,7 @@ export {
   type CredentialFieldDescriptor,
   type CredentialFieldKind,
   type CredentialProfileSummary,
+  type CredentialScope,
   type CredentialSecrets,
   type CredentialsApi,
   type CredentialType,

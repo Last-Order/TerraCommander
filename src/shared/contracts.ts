@@ -1,5 +1,6 @@
 import type { AppInfo, ExternalLink } from './app-info';
 import type { CredentialsApi } from './credentials';
+import type { DecisionsApi } from './decisions';
 import type { DownloadsApi } from './downloads';
 import type { LanguagePreference, LanguageSettings } from './language';
 import type { SettingsApi } from './settings';
@@ -18,6 +19,16 @@ export const channels = {
   updateCredential: 'credentials:update',
   removeCredential: 'credentials:remove',
   parseCredentialImport: 'credentials:parse-import',
+  getDecisionCatalog: 'decisions:get-catalog',
+  getDecisionProfiles: 'decisions:get-profiles',
+  createDecisionProfile: 'decisions:create-profile',
+  updateDecisionProfile: 'decisions:update-profile',
+  removeDecisionProfile: 'decisions:remove-profile',
+  setActiveDecisionProfile: 'decisions:set-active-profile',
+  testDecisionProfile: 'decisions:test-profile',
+  testDecisionConnection: 'decisions:test-connection',
+  selectDirectoryEntries: 'decisions:select-entries',
+  cancelDirectorySelection: 'decisions:cancel-selection',
   listConnections: 'storage:list-connections',
   listSpaces: 'storage:list-spaces',
   saveSpaces: 'storage:save-spaces',
@@ -73,6 +84,7 @@ export interface DesktopApi {
   };
   storage: StorageBrowserApi;
   credentials: CredentialsApi;
+  decisions: DecisionsApi;
   settings: SettingsApi;
   downloads: DownloadsApi;
   tasks: TasksApi;

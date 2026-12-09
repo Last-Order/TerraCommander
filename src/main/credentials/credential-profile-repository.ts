@@ -1,20 +1,22 @@
 import { existsSync } from 'node:fs';
 import Store from 'electron-store';
 import { z } from 'zod';
-import { SafeStorageAccountCipher } from '@main/accounts/infrastructure/safe-storage-cipher';
 import { jsonFingerprint } from '@main/common/canonical-json';
 import type { OperationContext } from '@main/common/operation-context';
+import { SafeStorageCipher } from '@main/common/safe-storage-cipher';
 import {
   credentialTypes,
   type CredentialAttributes,
+  type CredentialScope,
   type CredentialSecrets,
-  type CredentialType,
 } from '@shared/credentials';
 import { CredentialProfileError } from './errors';
+import { getCredentialScope } from './types';
 
 const attributeValueSchema = z.union([z.string().max(4096), z.number().finite(), z.boolean()]);
 const attributesSchema = z.record(z.string().min(1).max(128), attributeValueSchema);
 const secretsSchema = z.record(z.string().min(1).max(128), z.string().min(1).max(65_536));
+const secretHintsSchema = z.record(z.string().min(1).max(128), z.string().min(1).max(32));
 
 export const credentialProfileRecordSchema = z.strictObject({
   id: z.uuid(),
@@ -22,6 +24,7 @@ export const credentialProfileRecordSchema = z.strictObject({
   type: z.enum(credentialTypes),
   attributes: attributesSchema,
   configuredSecrets: z.array(z.string().min(1).max(128)),
+  secretHints: secretHintsSchema.optional(),
   encryptedSecrets: z.string().min(1).optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -56,10 +59,20 @@ function attributesFingerprint(attributes: CredentialAttributes): string {
   return jsonFingerprint(attributes);
 }
 
+export function buildCredentialSecretHints(secrets: CredentialSecrets): Record<string, string> {
+  const hints: Record<string, string> = {};
+  for (const [key, value] of Object.entries(secrets)) {
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    hints[key] = trimmed.length >= 8 ? `••••${trimmed.slice(-4)}` : '••••';
+  }
+  return hints;
+}
+
 /** Sole writer of user-managed credential profiles; secrets stay OS-encrypted at rest. */
 export class CredentialProfileRepository {
   private readonly store: Store<Record<string, unknown>>;
-  private readonly cipher = new SafeStorageAccountCipher();
+  private readonly cipher = new SafeStorageCipher();
   private snapshot: CredentialSnapshot;
   private pendingWrite: Promise<void> = Promise.resolve();
 
@@ -86,9 +99,11 @@ export class CredentialProfileRepository {
     }
   }
 
-  list(type?: CredentialType): CredentialProfileRecord[] {
+  list(scope?: CredentialScope): CredentialProfileRecord[] {
     return structuredClone(
-      this.snapshot.profiles.filter((profile) => type === undefined || profile.type === type),
+      this.snapshot.profiles.filter(
+        (profile) => scope === undefined || getCredentialScope(profile.type) === scope,
+      ),
     );
   }
 
@@ -222,13 +237,13 @@ export class CredentialProfileRepository {
 
   private validateUniqueness(profiles: CredentialProfileRecord[]): void {
     const ids = new Set<string>();
-    const names = new Set<string>();
+    const namesByScope = new Set<string>();
     for (const profile of profiles) {
-      const nameKey = normalizedName(profile.name);
+      const scopedName = `${getCredentialScope(profile.type)}:${normalizedName(profile.name)}`;
       if (ids.has(profile.id)) throw new CredentialProfileError('StoreInvalid');
-      if (names.has(nameKey)) throw new CredentialProfileError('CredentialNameExists');
+      if (namesByScope.has(scopedName)) throw new CredentialProfileError('CredentialNameExists');
       ids.add(profile.id);
-      names.add(nameKey);
+      namesByScope.add(scopedName);
     }
   }
 }

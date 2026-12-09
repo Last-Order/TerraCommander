@@ -9,6 +9,7 @@ export const rendererNamespaces = [
   'common',
   'settings',
   'credentials',
+  'decisions',
   'storage',
   'tasks',
   'errors',
