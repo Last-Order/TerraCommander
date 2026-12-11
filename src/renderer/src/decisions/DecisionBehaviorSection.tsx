@@ -2,11 +2,12 @@ import { Button, Checkbox, Skeleton, Slider, Stack, Switch, Text } from '@mantin
 import { notifications } from '@mantine/notifications';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSetting } from '@renderer/settings/useSetting';
-import { errorKey, resultOf } from '@renderer/storage/storage-client';
+import { saveSettingOptimistically, useSetting } from '@renderer/settings/useSetting';
+import { errorKey } from '@renderer/storage/storage-client';
 import {
   decisionContextFields,
   decisionSelectionThresholdStep,
+  defaultDecisionSelectionThreshold,
   maxDecisionSelectionThreshold,
   minDecisionSelectionThreshold,
   type DecisionContextField,
@@ -41,9 +42,6 @@ export function DecisionBehaviorSection() {
     mutate: mutateThreshold,
   } = useSetting('decisions.selectionThreshold');
 
-  const [savingFields, setSavingFields] = useState(false);
-  const [savingConfirm, setSavingConfirm] = useState(false);
-  const [savingThreshold, setSavingThreshold] = useState(false);
   const [draftThreshold, setDraftThreshold] = useState<number | null>(null);
   const confirmSwitchId = useId();
 
@@ -64,7 +62,7 @@ export function DecisionBehaviorSection() {
     });
   }
 
-  async function toggleField(field: DecisionContextField, checked: boolean) {
+  function toggleField(field: DecisionContextField, checked: boolean) {
     if (!contextFields) return;
     const selected = new Set(contextFields);
     if (checked) {
@@ -74,57 +72,28 @@ export function DecisionBehaviorSection() {
     }
     const next = decisionContextFields.filter((item) => selected.has(item));
 
-    setSavingFields(true);
-    void mutateFields(next, { revalidate: false });
-    try {
-      const saved = await resultOf(window.desktop.settings.set('decisions.contextFields', next));
-      await mutateFields(saved, { revalidate: false });
-    } catch (failure) {
-      showError(failure);
-      await mutateFields();
-    } finally {
-      setSavingFields(false);
-    }
+    void saveSettingOptimistically('decisions.contextFields', next, mutateFields).catch(showError);
   }
 
-  async function toggleConfirm(checked: boolean) {
-    setSavingConfirm(true);
-    void mutateConfirm(checked, { revalidate: false });
-    try {
-      const saved = await resultOf(
-        window.desktop.settings.set('decisions.confirmBeforeSelect', checked),
-      );
-      await mutateConfirm(saved, { revalidate: false });
-    } catch (failure) {
-      showError(failure);
-      await mutateConfirm();
-    } finally {
-      setSavingConfirm(false);
-    }
+  function toggleConfirm(checked: boolean) {
+    void saveSettingOptimistically('decisions.confirmBeforeSelect', checked, mutateConfirm).catch(
+      showError,
+    );
   }
 
-  async function saveThreshold(value: number) {
+  function saveThreshold(value: number) {
     const normalized = Math.round(value * 100) / 100;
     if (normalized === selectionThreshold) {
       setDraftThreshold(null);
       return;
     }
 
-    setSavingThreshold(true);
-    void mutateThreshold(normalized, { revalidate: false });
-    try {
-      const saved = await resultOf(
-        window.desktop.settings.set('decisions.selectionThreshold', normalized),
-      );
-      await mutateThreshold(saved, { revalidate: false });
-      setDraftThreshold(null);
-    } catch (failure) {
-      showError(failure);
-      setDraftThreshold(null);
-      await mutateThreshold();
-    } finally {
-      setSavingThreshold(false);
-    }
+    void saveSettingOptimistically(
+      'decisions.selectionThreshold',
+      normalized,
+      mutateThreshold,
+    ).catch(showError);
+    setDraftThreshold(null);
   }
 
   function retry() {
@@ -135,14 +104,9 @@ export function DecisionBehaviorSection() {
 
   return (
     <Stack gap="md" className={classes.section}>
-      <div>
-        <Text fw={600} size="sm">
-          {t('behaviorTitle')}
-        </Text>
-        <Text size="xs" c="dimmed" mt={2}>
-          {t('behaviorDescription')}
-        </Text>
-      </div>
+      <Text fw={600} size="sm">
+        {t('behaviorTitle')}
+      </Text>
 
       {isLoading && !ready && <Skeleton height="12rem" radius="md" />}
 
@@ -158,7 +122,7 @@ export function DecisionBehaviorSection() {
       )}
 
       {ready && displayedThreshold !== undefined && (
-        <div className={classes.card}>
+        <div className={classes.groups}>
           <div className={classes.group}>
             <div>
               <Text size="sm" fw={500}>
@@ -175,9 +139,8 @@ export function DecisionBehaviorSection() {
                   key={field}
                   size="sm"
                   checked={contextFields.includes(field)}
-                  disabled={savingFields}
                   label={decisionContextFieldLabel(field, t)}
-                  onChange={(event) => void toggleField(field, event.currentTarget.checked)}
+                  onChange={(event) => toggleField(field, event.currentTarget.checked)}
                 />
               ))}
             </div>
@@ -203,16 +166,15 @@ export function DecisionBehaviorSection() {
                 min={minDecisionSelectionThreshold}
                 max={maxDecisionSelectionThreshold}
                 step={decisionSelectionThresholdStep}
+                marks={[{ value: defaultDecisionSelectionThreshold }]}
                 value={displayedThreshold}
-                disabled={savingThreshold}
                 label={formatThresholdPercent}
                 aria-label={t('selectionThresholdTitle')}
                 onChange={setDraftThreshold}
-                onChangeEnd={(value) => void saveThreshold(value)}
+                onChangeEnd={saveThreshold}
               />
               <div className={classes.thresholdScale} aria-hidden="true">
                 <span>{t('selectionThresholdBroader')}</span>
-                <span>{t('selectionThresholdDefault')}</span>
                 <span>{t('selectionThresholdStricter')}</span>
               </div>
             </div>
@@ -220,21 +182,15 @@ export function DecisionBehaviorSection() {
 
           <div className={classes.group}>
             <label className={classes.switchRow} htmlFor={confirmSwitchId}>
-              <div className={classes.switchCopy}>
-                <Text size="sm" fw={500}>
-                  {t('confirmBeforeSelectTitle')}
-                </Text>
-                <Text size="xs" c="dimmed" mt={2}>
-                  {t('confirmBeforeSelectDescription')}
-                </Text>
-              </div>
+              <Text size="sm" fw={500} className={classes.switchCopy}>
+                {t('confirmBeforeSelectTitle')}
+              </Text>
               <Switch
                 id={confirmSwitchId}
                 className={classes.switchControl}
                 size="sm"
                 checked={confirmBeforeSelect}
-                disabled={savingConfirm}
-                onChange={(event) => void toggleConfirm(event.currentTarget.checked)}
+                onChange={(event) => toggleConfirm(event.currentTarget.checked)}
               />
             </label>
           </div>

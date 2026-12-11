@@ -7,7 +7,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { ArrowDownUp, Info, KeyRound, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppDialog } from '@renderer/components/AppDialog';
 import { languagePreferences, type LanguagePreference } from '@shared/language';
@@ -44,27 +44,31 @@ export function SettingsDialog({
   const { t, i18n } = useTranslation('settings');
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const [preference, setPreference] = useState(initialPreference);
-  const [saving, setSaving] = useState(false);
+  const languageRequestRef = useRef(0);
   const updateSnapshot = useUpdateSnapshot();
   const updatePending = updateSnapshot ? hasPendingUpdate(updateSnapshot) : false;
 
   async function changeLanguage(value: string) {
     const next = languagePreferences.find((option) => option === value);
-    if (!next) return;
-    setSaving(true);
+    if (!next || next === preference) return;
+    const previous = preference;
+    const requestId = ++languageRequestRef.current;
+    setPreference(next);
     try {
       const settings = await resultOf(window.desktop.language.set(next));
+      if (requestId !== languageRequestRef.current) return;
       await i18n.changeLanguage(settings.language);
+      if (requestId !== languageRequestRef.current) return;
       document.documentElement.lang = settings.language;
       setPreference(settings.preference);
     } catch {
+      if (requestId !== languageRequestRef.current) return;
+      setPreference(previous);
       notifications.show({
         id: languageErrorNotification,
         color: 'red',
         message: t('languageSaveFailed'),
       });
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -141,7 +145,6 @@ export function SettingsDialog({
               classNames={{ root: classes.setting }}
               label={t('language')}
               value={preference}
-              disabled={saving}
               onChange={(event) => void changeLanguage(event.currentTarget.value)}
               data={[
                 { value: 'system', label: t('followSystem') },

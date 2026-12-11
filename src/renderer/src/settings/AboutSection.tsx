@@ -26,7 +26,7 @@ import {
 } from '@shared/updates';
 import { errorKey, resultOf } from '../storage/storage-client';
 import { useReleaseHistory, useUpdateContext, useUpdateSnapshot } from '../updates/update-context';
-import { useSetting } from './useSetting';
+import { saveSettingOptimistically, useSetting } from './useSetting';
 import classes from './AboutSection.module.css';
 
 const aboutErrorNotification = 'settings-about-error';
@@ -59,8 +59,6 @@ export function AboutSection() {
 
   const autoDownloadSetting = useSetting('updates.autoDownload');
   const includePrereleasesSetting = useSetting('updates.includePrereleases');
-  const [savingAutoDownload, setSavingAutoDownload] = useState(false);
-  const [savingPrereleases, setSavingPrereleases] = useState(false);
 
   const recentReleases = useMemo(
     () => (history?.releases ?? []).slice(0, RECENT_RELEASE_DISPLAY_COUNT),
@@ -99,38 +97,28 @@ export function AboutSection() {
     }
   }
 
-  async function toggleAutoDownload(checked: boolean) {
-    setSavingAutoDownload(true);
-    try {
-      const saved = await resultOf(window.desktop.settings.set('updates.autoDownload', checked));
-      void autoDownloadSetting.mutate(saved, { revalidate: false });
-    } catch {
-      notifications.show({
-        id: aboutErrorNotification,
-        color: 'red',
-        message: t('updatePreferenceSaveFailed'),
-      });
-    } finally {
-      setSavingAutoDownload(false);
-    }
+  function showPreferenceError() {
+    notifications.show({
+      id: aboutErrorNotification,
+      color: 'red',
+      message: t('updatePreferenceSaveFailed'),
+    });
   }
 
-  async function toggleIncludePrereleases(checked: boolean) {
-    setSavingPrereleases(true);
-    try {
-      const saved = await resultOf(
-        window.desktop.settings.set('updates.includePrereleases', checked),
-      );
-      void includePrereleasesSetting.mutate(saved, { revalidate: false });
-    } catch {
-      notifications.show({
-        id: aboutErrorNotification,
-        color: 'red',
-        message: t('updatePreferenceSaveFailed'),
-      });
-    } finally {
-      setSavingPrereleases(false);
-    }
+  function toggleAutoDownload(checked: boolean) {
+    void saveSettingOptimistically(
+      'updates.autoDownload',
+      checked,
+      autoDownloadSetting.mutate,
+    ).catch(showPreferenceError);
+  }
+
+  function toggleIncludePrereleases(checked: boolean) {
+    void saveSettingOptimistically(
+      'updates.includePrereleases',
+      checked,
+      includePrereleasesSetting.mutate,
+    ).catch(showPreferenceError);
   }
 
   function renderSectionHeading(section: ReleaseNoteSection): string {
@@ -391,8 +379,8 @@ export function AboutSection() {
             label={t('updateAutoDownloadLabel')}
             description={t('updateAutoDownloadDescription')}
             checked={autoDownloadSetting.data ?? true}
-            disabled={autoDownloadSetting.data === undefined || savingAutoDownload}
-            onChange={(event) => void toggleAutoDownload(event.currentTarget.checked)}
+            disabled={autoDownloadSetting.data === undefined}
+            onChange={(event) => toggleAutoDownload(event.currentTarget.checked)}
           />
         )}
         <Switch
@@ -400,8 +388,8 @@ export function AboutSection() {
           label={t('updateIncludePrereleasesLabel')}
           description={t('updateIncludePrereleasesDescription')}
           checked={includePrereleasesSetting.data ?? false}
-          disabled={includePrereleasesSetting.data === undefined || savingPrereleases}
-          onChange={(event) => void toggleIncludePrereleases(event.currentTarget.checked)}
+          disabled={includePrereleasesSetting.data === undefined}
+          onChange={(event) => toggleIncludePrereleases(event.currentTarget.checked)}
         />
       </Stack>
 

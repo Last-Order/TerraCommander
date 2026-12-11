@@ -47,10 +47,6 @@
   background: light-dark(rgb(91 170 212 / 6%), rgb(163 211 236 / 6%));
 }
 
-.row[data-pending] {
-  opacity: 0.7;
-}
-
 .choice {
   min-inline-size: 0;
   flex: 1;
@@ -61,8 +57,7 @@
   cursor: pointer;
 }
 
-.row[data-active] .choice,
-.choice[data-disabled] {
+.row[data-active] .choice {
   cursor: default;
 }
 

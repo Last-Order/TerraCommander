@@ -38,7 +38,7 @@ function createTempDir() {
 }
 
 describe('DecisionPreferences', () => {
-  it('defaults to all context fields, pre-run confirmation enabled, and 0.5 threshold', () => {
+  it('defaults to all context fields, pre-run confirmation enabled, and 0.8 threshold', () => {
     createTempDir();
     const prefs = new DecisionPreferences();
     expect(prefs.get()).toEqual({
@@ -57,14 +57,14 @@ describe('DecisionPreferences', () => {
     const updatedConfirm = prefs.setConfirmBeforeSelect(false);
     expect(updatedConfirm.confirmBeforeSelect).toBe(false);
 
-    const updatedThreshold = prefs.setSelectionThreshold(0.7500000001);
-    expect(updatedThreshold.selectionThreshold).toBe(0.75);
+    const updatedThreshold = prefs.setSelectionThreshold(0.6500000001);
+    expect(updatedThreshold.selectionThreshold).toBe(0.65);
 
     const reloaded = new DecisionPreferences();
     expect(reloaded.get()).toEqual({
       contextFields: ['size', 'mediaType'],
       confirmBeforeSelect: false,
-      selectionThreshold: 0.75,
+      selectionThreshold: 0.65,
     });
   });
 

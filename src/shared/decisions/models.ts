@@ -24,7 +24,7 @@ export const defaultDecisionContextFields: readonly DecisionContextField[] = [
 export const minDecisionSelectionThreshold = 0.05;
 export const maxDecisionSelectionThreshold = 0.95;
 export const decisionSelectionThresholdStep = 0.05;
-export const defaultDecisionSelectionThreshold = 0.5;
+export const defaultDecisionSelectionThreshold = 0.8;
 
 export type DecisionFieldKind = CredentialFieldKind;
 

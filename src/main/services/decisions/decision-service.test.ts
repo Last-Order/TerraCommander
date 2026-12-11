@@ -368,14 +368,14 @@ describe('DecisionService', () => {
       provider: 'google-ai-studio',
       secrets: { apiKey: 'AIzaSyThresholdKey1234' },
     });
-    preferences.setSelectionThreshold(0.8);
+    preferences.setSelectionThreshold(0.9);
 
     mocks.netFetch.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           answers: {
-            '1': { type: 'noul', noul: 0.85, confidence: 0.85 },
-            '2': { type: 'noul', noul: 0.65, confidence: 0.65 },
+            '1': { type: 'noul', noul: 0.92, confidence: 0.92 },
+            '2': { type: 'noul', noul: 0.85, confidence: 0.85 },
           },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },

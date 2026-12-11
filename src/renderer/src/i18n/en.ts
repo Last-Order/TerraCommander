@@ -153,9 +153,7 @@ export const en = {
     testSuccess: 'Connection succeeded for “{{name}}”.',
     savedNotice: 'Decision model saved.',
     deletedNotice: 'Decision model deleted.',
-    behaviorTitle: 'Selection & context',
-    behaviorDescription:
-      'Control what file metadata is sent to the model, how strict matching is, and whether to confirm before running.',
+    behaviorTitle: 'Smart select',
     contextFieldsTitle: 'Context fields',
     contextFieldsDescription:
       'Choose which entry metadata fields are included in requests. File contents are never uploaded.',
@@ -168,13 +166,10 @@ export const en = {
     contextFieldDirectoryPath: 'Directory path',
     contextFieldSeparator: ', ',
     confirmBeforeSelectTitle: 'Confirm before running',
-    confirmBeforeSelectDescription:
-      'Ask for confirmation before sending directory metadata to the decision model.',
     selectionThresholdTitle: 'Confidence threshold',
     selectionThresholdDescription:
-      'Minimum confidence required to select an item. Higher values are stricter.',
+      'Minimum confidence required to select an item (default: 80%). Higher values are stricter.',
     selectionThresholdBroader: 'Broader (5%)',
-    selectionThresholdDefault: 'Default (50%)',
     selectionThresholdStricter: 'Stricter (95%)',
   },
   storage: {

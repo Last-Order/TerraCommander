@@ -1,10 +1,23 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import useSWR from 'swr';
+import useSWR, { type KeyedMutator } from 'swr';
 import type { AppSettingsMap, SettingKey } from '@shared/settings';
 import { resultOf } from '../storage/storage-client';
 
 export function settingCacheKey<K extends SettingKey>(key: K) {
   return ['settings', key] as const;
+}
+
+export function saveSettingOptimistically<K extends SettingKey>(
+  key: K,
+  value: AppSettingsMap[K],
+  mutate: KeyedMutator<AppSettingsMap[K]>,
+) {
+  return mutate(resultOf(window.desktop.settings.set(key, value)), {
+    optimisticData: value,
+    rollbackOnError: true,
+    populateCache: true,
+    revalidate: false,
+  });
 }
 
 interface UseSettingOptions {

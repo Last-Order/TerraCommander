@@ -36,7 +36,6 @@ export function DecisionSettingsSection() {
   const [deleting, setDeleting] = useState<DecisionProfileSummary | null>(null);
   const [busyDelete, setBusyDelete] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [activatingId, setActivatingId] = useState<string | null>(null);
 
   const profiles = snapshot?.profiles ?? [];
   const activeProfileId = snapshot?.activeProfileId ?? null;
@@ -51,16 +50,14 @@ export function DecisionSettingsSection() {
     });
   }
 
-  async function handleSetActive(id: string) {
-    setActivatingId(id);
-    try {
-      const next = await resultOf(window.desktop.decisions.setActiveProfile(id));
-      await mutate(next, { revalidate: false });
-    } catch (failure) {
-      showError(failure);
-    } finally {
-      setActivatingId(null);
-    }
+  function handleSetActive(id: string) {
+    if (id === activeProfileId || !snapshot) return;
+    void mutate(resultOf(window.desktop.decisions.setActiveProfile(id)), {
+      optimisticData: (current) => (current ? { ...current, activeProfileId: id } : snapshot),
+      rollbackOnError: true,
+      populateCache: true,
+      revalidate: false,
+    }).catch(showError);
   }
 
   async function handleTest(profile: DecisionProfileSummary) {
@@ -172,20 +169,13 @@ export function DecisionSettingsSection() {
             const isActive = profile.id === activeProfileId;
             const hint = Object.values(profile.secretHints)[0];
             const isTesting = testingId === profile.id;
-            const isActivating = activatingId === profile.id;
 
             return (
-              <li
-                key={profile.id}
-                className={classes.row}
-                data-active={isActive || undefined}
-                data-pending={isActivating || undefined}
-              >
+              <li key={profile.id} className={classes.row} data-active={isActive || undefined}>
                 <label
                   className={classes.choice}
                   htmlFor={`decision-profile-${profile.id}`}
                   title={isActive ? undefined : t('useModel')}
-                  data-disabled={activatingId !== null || undefined}
                 >
                   <Radio
                     id={`decision-profile-${profile.id}`}
@@ -194,8 +184,7 @@ export function DecisionSettingsSection() {
                     name="decision-active-profile"
                     value={profile.id}
                     checked={isActive}
-                    disabled={activatingId !== null}
-                    onChange={() => void handleSetActive(profile.id)}
+                    onChange={() => handleSetActive(profile.id)}
                   />
                   <div className={classes.meta}>
                     <div className={classes.titleLine}>
