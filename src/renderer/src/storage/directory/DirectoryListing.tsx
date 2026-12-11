@@ -193,7 +193,12 @@ export function DirectoryListing({
 
   return (
     <>
-      <DirectoryToolbar actions={commands.blankActions} upload={upload} moreButton={moreButton}>
+      <DirectoryToolbar
+        actions={commands.blankActions}
+        upload={upload}
+        moreButton={moreButton}
+        onNavigateUp={onNavigateUp}
+      >
         {children}
       </DirectoryToolbar>
       {loadingWithoutEntries && (

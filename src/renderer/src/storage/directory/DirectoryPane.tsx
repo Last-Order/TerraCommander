@@ -1,4 +1,4 @@
-import { ChevronRight, FolderOpen } from 'lucide-react';
+import { ChevronRight, Cloud, FolderOpen, HardDrive } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entry } from '@shared/storage';
@@ -35,6 +35,7 @@ export function DirectoryPane({
   const tabsStore = useDirectoryTabsStore();
   const { space, trail } = location;
   const current = trail.at(-1) ?? { ref: space.root, name: space.name };
+  const RootIcon = provider === 'google-drive' ? Cloud : HardDrive;
 
   const handleSaveScrollTop = useCallback(
     (scrollTop: number) => {
@@ -92,18 +93,42 @@ export function DirectoryPane({
                 const name = formatStorageLabel(item.name, t);
                 return (
                   <div className={classes.crumb} key={index}>
-                    {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
+                    {index > 0 && (
+                      <ChevronRight
+                        size={14}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                        className={classes.crumbSeparator}
+                      />
+                    )}
                     {index === trail.length - 1 ? (
-                      <span aria-current="page" title={name}>
-                        {name}
+                      <span className={classes.crumbCurrent} aria-current="page" title={name}>
+                        {index === 0 && (
+                          <RootIcon
+                            size={14}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            className={classes.rootIcon}
+                          />
+                        )}
+                        <span className={classes.crumbLabel}>{name}</span>
                       </span>
                     ) : (
                       <button
                         type="button"
+                        className={classes.crumbButton}
                         onClick={() => tabsStore.getState().navigateToTrailIndex(index)}
                         title={name}
                       >
-                        {name}
+                        {index === 0 && (
+                          <RootIcon
+                            size={14}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            className={classes.rootIcon}
+                          />
+                        )}
+                        <span className={classes.crumbLabel}>{name}</span>
                       </button>
                     )}
                   </div>

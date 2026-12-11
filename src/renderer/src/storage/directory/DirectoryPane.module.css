@@ -2,33 +2,6 @@
   color: var(--storage-muted);
 }
 
-.crumb button {
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: var(--mantine-radius-md);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.crumb button:hover {
-  background: var(--storage-hover);
-}
-
-.crumb svg {
-  flex: none;
-  color: var(--storage-muted);
-}
-
-.crumb span,
-.crumb button {
-  padding: 0.25rem 0.5rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .directory {
   display: flex;
   flex: 1;
@@ -36,16 +9,67 @@
   flex-direction: column;
 }
 
-.breadcrumbs,
+.breadcrumbs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 1.875rem;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0 0.375rem;
+  border: 1px solid color-mix(in srgb, var(--storage-border) 75%, transparent);
+  border-radius: var(--mantine-radius-md);
+  background: var(--sidebar-surface);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.25rem;
+}
+
 .crumb {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.125rem;
 }
 
-.crumb span {
+.crumbSeparator,
+.rootIcon {
+  flex: none;
+  color: var(--storage-muted);
+}
+
+.crumbCurrent,
+.crumbButton {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.crumbButton {
+  color: var(--storage-secondary);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.crumbButton:hover {
+  background: var(--storage-hover);
+  color: inherit;
+}
+
+.crumbCurrent {
   font-weight: 500;
+}
+
+.crumbLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .emptyDirectory {

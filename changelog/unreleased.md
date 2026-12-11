@@ -7,6 +7,8 @@
 
 ## Changed
 
+- Compacted the directory header into a navigation bar with up-level and refresh controls, a framed breadcrumb path bar, and dedicated New Folder and Upload toolbar actions.
+
 ## Fixed
 
 ## Removed
