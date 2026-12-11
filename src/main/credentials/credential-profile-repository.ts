@@ -3,6 +3,12 @@ import Store from 'electron-store';
 import { z } from 'zod';
 import { jsonFingerprint } from '@main/common/canonical-json';
 import type { OperationContext } from '@main/common/operation-context';
+import {
+  profileAttributesSchema,
+  profileNameSchema,
+  profileSecretHintsSchema,
+  profileStoredSecretsSchema,
+} from '@main/common/profile-schemas';
 import { SafeStorageCipher } from '@main/common/safe-storage-cipher';
 import {
   credentialTypes,
@@ -13,18 +19,13 @@ import {
 import { CredentialProfileError } from './errors';
 import { getCredentialScope } from './types';
 
-const attributeValueSchema = z.union([z.string().max(4096), z.number().finite(), z.boolean()]);
-const attributesSchema = z.record(z.string().min(1).max(128), attributeValueSchema);
-const secretsSchema = z.record(z.string().min(1).max(128), z.string().min(1).max(65_536));
-const secretHintsSchema = z.record(z.string().min(1).max(128), z.string().min(1).max(32));
-
 export const credentialProfileRecordSchema = z.strictObject({
   id: z.uuid(),
-  name: z.string().trim().min(1).max(120),
+  name: profileNameSchema,
   type: z.enum(credentialTypes),
-  attributes: attributesSchema,
+  attributes: profileAttributesSchema,
   configuredSecrets: z.array(z.string().min(1).max(128)),
-  secretHints: secretHintsSchema.optional(),
+  secretHints: profileSecretHintsSchema.optional(),
   encryptedSecrets: z.string().min(1).optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -41,7 +42,7 @@ const secretEnvelopeSchema = z.strictObject({
   id: z.uuid(),
   type: z.enum(credentialTypes),
   attributesFingerprint: z.string().min(1),
-  secrets: secretsSchema,
+  secrets: profileStoredSecretsSchema,
 });
 
 export type CredentialProfileRecord = z.infer<typeof credentialProfileRecordSchema>;

@@ -1,7 +1,6 @@
 import { dialog, type BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { channels } from '@shared/contracts';
-import { isTrustedRenderer } from '../security';
 import type { ApplicationServices } from '../services/application-services';
 import type { StorageTaskService } from '../services/tasks/storage-task-service';
 import { entryNameSchema, entryRefSchema, entrySchema } from '../storage/core/validation';
@@ -79,49 +78,17 @@ const transferToLocalDirectorySchema = z.strictObject({
   directory: pathSchema,
 });
 
-export function registerTaskIpc(
-  ipc: TrustedIpc,
-  entryUrl: string,
-  services: ApplicationServices,
-): void {
-  const observed = new WeakMap<StorageTaskService, Set<number>>();
-
-  async function getTasks(window: BrowserWindow): Promise<StorageTaskService> {
-    const tasks = await services.tasks.get();
-    if (
-      window.webContents.isDestroyed() ||
-      !isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
-    ) {
-      throw new Error('Renderer session closed');
-    }
-    let owners = observed.get(tasks);
-    if (!owners) {
-      owners = new Set();
-      observed.set(tasks, owners);
-    }
-    const owner = window.webContents.id;
-    if (!owners.has(owner)) {
-      owners.add(owner);
+export function registerTaskIpc(ipc: TrustedIpc, services: ApplicationServices): void {
+  const getTasks = ipc.bindService(
+    () => services.tasks.get(),
+    (tasks, window) => {
       const unsubscribe = tasks.subscribe((event) => {
-        try {
-          if (
-            !window.webContents.isDestroyed() &&
-            isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
-          ) {
-            window.webContents.send(channels.taskEvent, event);
-          }
-        } catch {
-          // Renderer frame may close while a main-process task event is emitting.
-        }
+        ipc.send(window, channels.taskEvent, event);
       });
       ipc.observeRendererSession(window, (id) => tasks.cancelOwnerOperations(id));
-      window.webContents.once('destroyed', () => {
-        unsubscribe();
-        owners.delete(owner);
-      });
-    }
-    return tasks;
-  }
+      return unsubscribe;
+    },
+  );
 
   function handleTask<A extends unknown[], T>(
     channel: string,

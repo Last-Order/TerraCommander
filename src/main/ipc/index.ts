@@ -5,7 +5,6 @@ import { channels, externalLinks, type AppInfo, type ExternalLink } from '@share
 import { storageProviders } from '@shared/storage-browser';
 import { AccountError } from '../accounts/core/errors';
 import { accountSetupSchema } from '../accounts/core/models';
-import { isTrustedRenderer } from '../security';
 import type { ApplicationServices } from '../services/application-services';
 import {
   languagePreferenceSchema,
@@ -62,28 +61,12 @@ export function registerIpcHandlers(
   language: LanguagePreferencesPort,
 ): void {
   const ipc = createTrustedIpc(getWindow, entryUrl);
-  const observedBrowsers = new WeakMap<StorageBrowser, Set<number>>();
-
-  async function getStorageBrowser(window: BrowserWindow): Promise<StorageBrowser> {
-    const { browser } = await services.storage.get();
-    if (
-      window.webContents.isDestroyed() ||
-      !isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
-    ) {
-      throw new Error('Renderer session closed');
-    }
-    let owners = observedBrowsers.get(browser);
-    if (!owners) {
-      owners = new Set();
-      observedBrowsers.set(browser, owners);
-    }
-    const owner = window.webContents.id;
-    if (!owners.has(owner)) {
-      owners.add(owner);
+  const getStorageBrowser = ipc.bindService(
+    async () => (await services.storage.get()).browser,
+    (browser, window) => {
       ipc.observeRendererSession(window, (id) => browser.cancelOwnerOperations(id));
-    }
-    return browser;
-  }
+    },
+  );
 
   ipc.handle(channels.getAppInfo, noArguments, (): AppInfo => readAppInfo());
   ipc.handle(channels.openExternalLink, z.tuple([z.enum(externalLinks)]), async (_window, link) => {
@@ -100,10 +83,10 @@ export function registerIpcHandlers(
 
   registerSettingsIpc(ipc, services);
   registerCredentialsIpc(ipc, services);
-  registerDecisionIpc(ipc, entryUrl, services);
+  registerDecisionIpc(ipc, services);
   registerDownloadIpc(ipc);
-  registerTaskIpc(ipc, entryUrl, services);
-  registerUpdateIpc(ipc, entryUrl, services);
+  registerTaskIpc(ipc, services);
+  registerUpdateIpc(ipc, services);
 
   ipc.handle(channels.getLanguage, noArguments, () => language.get());
   ipc.handle(channels.setLanguage, z.tuple([languagePreferenceSchema]), (_window, preference) =>

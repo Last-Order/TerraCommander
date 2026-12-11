@@ -1,9 +1,13 @@
 import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
+import {
+  profileAttributesSchema,
+  profileNameSchema,
+  profileSecretsInputSchema,
+} from '@main/common/profile-schemas';
 import { channels } from '@shared/contracts';
 import { decisionModels, decisionProviders } from '@shared/decisions';
 import { MAX_SELECTION_ENTRIES } from '../decisions';
-import { isTrustedRenderer } from '../security';
 import type { ApplicationServices } from '../services/application-services';
 import type { DecisionService } from '../services/decisions/decision-service';
 import type { TrustedIpc } from './helpers';
@@ -12,32 +16,28 @@ const noArguments = z.tuple([]);
 const profileIdSchema = z.uuid();
 const modelSchema = z.enum(decisionModels);
 const providerSchema = z.enum(decisionProviders);
-const profileNameSchema = z.string().trim().min(1).max(120);
-const attributeValueSchema = z.union([z.string().max(4096), z.number().finite(), z.boolean()]);
-const attributesSchema = z.record(z.string().min(1).max(128), attributeValueSchema);
-const secretsSchema = z.record(z.string().min(1).max(128), z.string().max(65_536));
 
 const createProfileRequestSchema = z.strictObject({
   name: profileNameSchema,
   model: modelSchema,
   provider: providerSchema,
-  attributes: attributesSchema.optional(),
-  secrets: secretsSchema.optional(),
+  attributes: profileAttributesSchema.optional(),
+  secrets: profileSecretsInputSchema.optional(),
   activate: z.boolean().optional(),
 });
 
 const updateProfileRequestSchema = z.strictObject({
   id: profileIdSchema,
   name: profileNameSchema.optional(),
-  attributes: attributesSchema.optional(),
-  secrets: secretsSchema.optional(),
+  attributes: profileAttributesSchema.optional(),
+  secrets: profileSecretsInputSchema.optional(),
 });
 
 const testConnectionRequestSchema = z.strictObject({
   model: modelSchema,
   provider: providerSchema,
-  attributes: attributesSchema.optional(),
-  secrets: secretsSchema.optional(),
+  attributes: profileAttributesSchema.optional(),
+  secrets: profileSecretsInputSchema.optional(),
   profileId: profileIdSchema.optional(),
 });
 
@@ -59,74 +59,64 @@ const selectEntriesRequestSchema = z.strictObject({
   timeZone: z.string().min(1).max(128).optional(),
 });
 
-export function registerDecisionIpc(
-  ipc: TrustedIpc,
-  entryUrl: string,
-  services: ApplicationServices,
-): void {
-  const observedServices = new WeakMap<DecisionService, Set<number>>();
-
-  async function getDecisionService(window: BrowserWindow): Promise<DecisionService> {
-    const service = await services.decisions.get();
-    if (
-      window.webContents.isDestroyed() ||
-      !isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
-    ) {
-      throw new Error('Renderer session closed');
-    }
-    let owners = observedServices.get(service);
-    if (!owners) {
-      owners = new Set();
-      observedServices.set(service, owners);
-    }
-    const owner = window.webContents.id;
-    if (!owners.has(owner)) {
-      owners.add(owner);
+export function registerDecisionIpc(ipc: TrustedIpc, services: ApplicationServices): void {
+  const getDecisionService = ipc.bindService(
+    () => services.decisions.get(),
+    (service, window) => {
       ipc.observeRendererSession(window, (id) => service.cancelOwnerOperations(id));
-    }
-    return service;
+    },
+  );
+
+  function handleDecision<A extends unknown[], T>(
+    channel: string,
+    schema: z.ZodType<A>,
+    run: (service: DecisionService, window: BrowserWindow, ...args: A) => T | Promise<T>,
+  ): void {
+    ipc.handle(channel, schema, async (window, ...args) =>
+      run(await getDecisionService(window), window, ...args),
+    );
   }
 
-  ipc.handle(channels.getDecisionCatalog, noArguments, async (window) =>
-    (await getDecisionService(window)).getCatalog(),
-  );
-  ipc.handle(channels.getDecisionProfiles, noArguments, async (window) =>
-    (await getDecisionService(window)).getProfiles(),
-  );
-  ipc.handle(
+  handleDecision(channels.getDecisionCatalog, noArguments, (service) => service.getCatalog());
+  handleDecision(channels.getDecisionProfiles, noArguments, (service) => service.getProfiles());
+  handleDecision(
     channels.createDecisionProfile,
     z.tuple([createProfileRequestSchema]),
-    async (window, request) => (await getDecisionService(window)).createProfile(request),
+    (service, _window, request) => service.createProfile(request),
   );
-  ipc.handle(
+  handleDecision(
     channels.updateDecisionProfile,
     z.tuple([updateProfileRequestSchema]),
-    async (window, request) => (await getDecisionService(window)).updateProfile(request),
+    (service, _window, request) => service.updateProfile(request),
   );
-  ipc.handle(channels.removeDecisionProfile, z.tuple([profileIdSchema]), async (window, id) =>
-    (await getDecisionService(window)).removeProfile(id),
+  handleDecision(
+    channels.removeDecisionProfile,
+    z.tuple([profileIdSchema]),
+    (service, _window, id) => service.removeProfile(id),
   );
-  ipc.handle(
+  handleDecision(
     channels.setActiveDecisionProfile,
     z.tuple([profileIdSchema.nullable()]),
-    async (window, id) => (await getDecisionService(window)).setActiveProfile(id),
+    (service, _window, id) => service.setActiveProfile(id),
   );
-  ipc.handle(channels.testDecisionProfile, z.tuple([profileIdSchema]), async (window, id) =>
-    (await getDecisionService(window)).testProfile(id, window.webContents.id),
+  handleDecision(channels.testDecisionProfile, z.tuple([profileIdSchema]), (service, window, id) =>
+    service.testProfile(id, window.webContents.id),
   );
-  ipc.handle(
+  handleDecision(
     channels.testDecisionConnection,
     z.tuple([testConnectionRequestSchema]),
-    async (window, request) =>
-      (await getDecisionService(window)).testConnection(request, window.webContents.id),
+    (service, window, request) => service.testConnection(request, window.webContents.id),
   );
-  ipc.handle(
+  handleDecision(
     channels.selectDirectoryEntries,
     z.tuple([selectEntriesRequestSchema]),
-    async (window, request) =>
-      (await getDecisionService(window)).selectEntries(request, window.webContents.id),
+    (service, window, request) => service.selectEntries(request, window.webContents.id),
   );
-  ipc.handle(channels.cancelDirectorySelection, z.tuple([z.uuid()]), async (window, requestId) => {
-    (await getDecisionService(window)).cancelSelection(requestId);
-  });
+  handleDecision(
+    channels.cancelDirectorySelection,
+    z.tuple([z.uuid()]),
+    (service, _window, requestId) => {
+      service.cancelSelection(requestId);
+    },
+  );
 }

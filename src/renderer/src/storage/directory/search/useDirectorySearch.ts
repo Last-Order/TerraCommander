@@ -4,7 +4,6 @@ import type { DirectoryRow } from '../directory-types';
 import { matchDirectoryRows } from './directory-search';
 
 interface DirectorySearchState {
-  opened: boolean;
   query: string;
   locator: string | null;
   caseSensitive: boolean;
@@ -12,9 +11,10 @@ interface DirectorySearchState {
 }
 
 export interface UseDirectorySearchOptions {
+  opened: boolean;
   rows: readonly DirectoryRow[];
-  onOpen?: () => void;
-  onClose?: () => void;
+  onOpen: () => void;
+  onClose: () => void;
   onMatch: (locator: string | null) => void;
   onSelectAll: (locators: readonly string[], primaryLocator: string | null) => void;
 }
@@ -38,6 +38,7 @@ function resolveNextMatchIndex(
 }
 
 export function useDirectorySearch({
+  opened,
   rows,
   onOpen,
   onClose,
@@ -46,7 +47,6 @@ export function useDirectorySearch({
 }: UseDirectorySearchOptions) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState<DirectorySearchState>({
-    opened: false,
     query: '',
     locator: null,
     caseSensitive: false,
@@ -77,7 +77,6 @@ export function useDirectorySearch({
     const nextLocator = nextIndex >= 0 ? (nextMatches[nextIndex] ?? null) : null;
 
     setSearch({
-      opened: true,
       query: next.query,
       caseSensitive: next.caseSensitive,
       useRegex: next.useRegex,
@@ -90,18 +89,17 @@ export function useDirectorySearch({
   };
 
   const open = () => {
-    onOpen?.();
-    setSearch((previous) =>
-      previous.opened ? previous : { ...previous, opened: true, query: '', locator: null },
-    );
+    if (!opened) {
+      setSearch((previous) => ({ ...previous, query: '', locator: null }));
+    }
+    onOpen();
     inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
   };
 
   const close = () => {
-    if (!search.opened) return;
-    setSearch((previous) => ({ ...previous, opened: false }));
-    onClose?.();
+    if (!opened) return;
+    onClose();
   };
 
   const changeQuery = (query: string) => {
@@ -109,7 +107,7 @@ export function useDirectorySearch({
   };
 
   const toggleCaseSensitive = () => {
-    if (!search.opened) return;
+    if (!opened) return;
     applySearch(
       { query: search.query, caseSensitive: !search.caseSensitive, useRegex: search.useRegex },
       activeLocator,
@@ -117,7 +115,7 @@ export function useDirectorySearch({
   };
 
   const toggleRegex = () => {
-    if (!search.opened) return;
+    if (!opened) return;
     applySearch(
       { query: search.query, caseSensitive: search.caseSensitive, useRegex: !search.useRegex },
       activeLocator,
@@ -125,7 +123,7 @@ export function useDirectorySearch({
   };
 
   const navigate = (direction: -1 | 1) => {
-    if (!search.opened || matches.length === 0) return;
+    if (!opened || matches.length === 0) return;
     const nextIndex = resolveNextMatchIndex(matches, search.locator, direction);
     const nextLocator = matches[nextIndex] ?? null;
     setSearch((previous) =>
@@ -135,13 +133,13 @@ export function useDirectorySearch({
   };
 
   const selectAll = () => {
-    if (!search.opened || matches.length === 0) return;
+    if (!opened || matches.length === 0) return;
     onSelectAll(matches, activeLocator);
   };
 
   useKeyboardShortcuts([
     { key: 'f', ctrlKey: true, allowInEditable: true, onTrigger: open },
-    ...(search.opened
+    ...(opened
       ? [
           { key: 'Escape', allowInEditable: true, onTrigger: close },
           { key: 'c', altKey: true, allowInEditable: true, onTrigger: toggleCaseSensitive },
@@ -151,7 +149,7 @@ export function useDirectorySearch({
   ]);
 
   return {
-    opened: search.opened,
+    opened,
     inputRef,
     query: search.query,
     caseSensitive: search.caseSensitive,

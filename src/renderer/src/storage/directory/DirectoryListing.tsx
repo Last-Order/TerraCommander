@@ -1,13 +1,5 @@
 import { VisuallyHidden } from '@mantine/core';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entry } from '@shared/storage';
 import { DirectoryContextMenu } from './actions/DirectoryContextMenu';
@@ -31,7 +23,9 @@ import { useSelectedEntries } from './state/useSelectedEntries';
 import { DirectoryTable } from './table/DirectoryTable';
 import classes from './DirectoryListing.module.css';
 
-const nonBlankDirectoryTargetSelector = 'tr[data-index], thead, [data-directory-search]';
+const nonBlankDirectoryTargetSelector = 'tr[data-index], thead, [data-directory-overlay]';
+
+type DirectoryOverlay = 'none' | 'search' | 'ai-select';
 
 function isDirectoryBlankTarget(target: EventTarget | null): boolean {
   return target instanceof Element && !target.closest(nonBlankDirectoryTargetSelector);
@@ -111,7 +105,7 @@ export function DirectoryListing({
     },
     [listingStore, closeMenu],
   );
-  const selectAllSearchMatches = useCallback(
+  const selectDirectoryMatches = useCallback(
     (locators: readonly string[], primaryLocator: string | null) => {
       const state = listingStore.getState();
       state.selectMany(locators, primaryLocator);
@@ -122,37 +116,42 @@ export function DirectoryListing({
     },
     [listingStore, closeMenu],
   );
-  const closeAiSelectRef = useRef<() => void>(() => {});
-  const closeSearchRef = useRef<() => void>(() => {});
+  const [activeOverlay, setActiveOverlay] = useState<DirectoryOverlay>('none');
 
-  const handleSearchOpen = useCallback(() => {
-    closeMenu();
-    closeAiSelectRef.current();
-  }, [closeMenu]);
+  const closeOverlay = useCallback(() => {
+    setActiveOverlay('none');
+    moreButton.current?.focus();
+  }, []);
 
   const handleAiSelectOpen = useCallback(() => {
     closeMenu();
-    closeSearchRef.current();
+    setActiveOverlay('ai-select');
   }, [closeMenu]);
 
-  const search = useDirectorySearch({
-    rows,
-    onOpen: handleSearchOpen,
-    onClose: () => moreButton.current?.focus(),
-    onMatch: selectSearchMatch,
-    onSelectAll: selectAllSearchMatches,
-  });
   const aiSelectEnabled = phase === 'ready' && rows.length > 0;
   const aiSelect = useDirectoryAiSelect({
+    opened: activeOverlay === 'ai-select',
     rows,
     enabled: aiSelectEnabled,
     onOpen: handleAiSelectOpen,
-    onClose: () => moreButton.current?.focus(),
-    onApplySelection: selectAllSearchMatches,
+    onClose: closeOverlay,
+    onApplySelection: selectDirectoryMatches,
   });
-  useEffect(() => {
-    closeSearchRef.current = search.close;
-    closeAiSelectRef.current = aiSelect.close;
+
+  const { resetActivity: resetAiSelect } = aiSelect;
+  const handleSearchOpen = useCallback(() => {
+    closeMenu();
+    resetAiSelect();
+    setActiveOverlay('search');
+  }, [closeMenu, resetAiSelect]);
+
+  const search = useDirectorySearch({
+    opened: activeOverlay === 'search',
+    rows,
+    onOpen: handleSearchOpen,
+    onClose: closeOverlay,
+    onMatch: selectSearchMatch,
+    onSelectAll: selectDirectoryMatches,
   });
   const clipboard = useDirectoryClipboard({
     blocked: loadingWithoutEntries || error !== null,

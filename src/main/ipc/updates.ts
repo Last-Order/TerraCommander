@@ -1,7 +1,5 @@
-import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { channels } from '@shared/contracts';
-import { isTrustedRenderer } from '../security';
 import type { ApplicationServices } from '../services/application-services';
 import type { UpdateService } from '../services/updates/update-service';
 import type { TrustedIpc } from './helpers';
@@ -14,48 +12,14 @@ const releaseTagSchema = z
   .max(72)
   .regex(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/);
 
-export function registerUpdateIpc(
-  ipc: TrustedIpc,
-  entryUrl: string,
-  services: ApplicationServices,
-): void {
-  const observed = new WeakMap<UpdateService, Set<number>>();
-
-  async function getUpdates(window: BrowserWindow): Promise<UpdateService> {
-    const updates = await services.updates.get();
-    if (
-      window.webContents.isDestroyed() ||
-      !isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
-    ) {
-      throw new Error('Renderer session closed');
-    }
-    let owners = observed.get(updates);
-    if (!owners) {
-      owners = new Set();
-      observed.set(updates, owners);
-    }
-    const owner = window.webContents.id;
-    if (!owners.has(owner)) {
-      owners.add(owner);
-      const unsubscribe = updates.subscribe((event) => {
-        try {
-          if (
-            !window.webContents.isDestroyed() &&
-            isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
-          ) {
-            window.webContents.send(channels.updateEvent, event);
-          }
-        } catch {
-          // Renderer frame may close while a main-process update event is emitting.
-        }
-      });
-      window.webContents.once('destroyed', () => {
-        unsubscribe();
-        owners.delete(owner);
-      });
-    }
-    return updates;
-  }
+export function registerUpdateIpc(ipc: TrustedIpc, services: ApplicationServices): void {
+  const getUpdates = ipc.bindService(
+    () => services.updates.get(),
+    (updates, window) =>
+      updates.subscribe((event) => {
+        ipc.send(window, channels.updateEvent, event);
+      }),
+  );
 
   function handleUpdate<A extends unknown[], T>(
     channel: string,

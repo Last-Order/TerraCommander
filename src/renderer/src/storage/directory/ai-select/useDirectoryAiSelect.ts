@@ -45,15 +45,34 @@ export interface PendingAiSelectionConfirmation {
   readonly contextFields: readonly DecisionContextField[];
 }
 
+type AiSelectPhase =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'preparing'; readonly token: number }
+  | { readonly kind: 'confirming'; readonly pending: PendingAiSelectionConfirmation }
+  | { readonly kind: 'running'; readonly requestId: string };
+
 interface UseDirectoryAiSelectOptions {
+  opened: boolean;
   rows: readonly DirectoryRow[];
   enabled: boolean;
-  onOpen?: () => void;
-  onClose?: () => void;
+  onOpen: () => void;
+  onClose: () => void;
   onApplySelection: (locators: readonly string[], primaryLocator: string | null) => void;
 }
 
+async function fetchPreflightState() {
+  const [profilesSnapshot, confirmBeforeSelect, contextFields] = await Promise.all([
+    resultOf(window.desktop.decisions.getProfiles()),
+    resultOf(window.desktop.settings.get('decisions.confirmBeforeSelect')),
+    resultOf(window.desktop.settings.get('decisions.contextFields')),
+  ]);
+  const activeProfile =
+    profilesSnapshot.profiles.find((item) => item.id === profilesSnapshot.activeProfileId) ?? null;
+  return { activeProfile, confirmBeforeSelect, contextFields };
+}
+
 export function useDirectoryAiSelect({
+  opened,
   rows,
   enabled,
   onOpen,
@@ -67,38 +86,45 @@ export function useDirectoryAiSelect({
   const listingStore = useDirectoryListingStore();
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const activeRequestIdRef = useRef<string | null>(null);
-  const preparingRef = useRef(false);
   const mountedRef = useRef(true);
+  const prepareTokenRef = useRef(0);
+  const phaseRef = useRef<AiSelectPhase>({ kind: 'idle' });
 
-  const [opened, setOpened] = useState(false);
+  const [phase, setPhase] = useState<AiSelectPhase>({ kind: 'idle' });
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<AiSelectionMode>('replace');
-  const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<AiSelectFeedback>({ kind: 'idle' });
   const [undoSnapshot, setUndoSnapshot] = useState<PreviousSelectionSnapshot | null>(null);
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<PendingAiSelectionConfirmation | null>(null);
 
-  const cancelActiveRequest = useCallback(() => {
-    const requestId = activeRequestIdRef.current;
-    if (!requestId) return;
-    activeRequestIdRef.current = null;
-    void window.desktop.decisions.cancelSelection(requestId);
+  const transition = useCallback((next: AiSelectPhase) => {
+    phaseRef.current = next;
+    setPhase(next);
   }, []);
+
+  const cancelRunningRequest = useCallback(() => {
+    const current = phaseRef.current;
+    if (current.kind !== 'running') return;
+    void window.desktop.decisions.cancelSelection(current.requestId);
+  }, []);
+
+  const resetActivity = useCallback(() => {
+    cancelRunningRequest();
+    if (phaseRef.current.kind !== 'idle') {
+      transition({ kind: 'idle' });
+    }
+  }, [cancelRunningRequest, transition]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      cancelActiveRequest();
+      cancelRunningRequest();
     };
-  }, [cancelActiveRequest]);
+  }, [cancelRunningRequest]);
 
   const open = useCallback(() => {
     if (!enabled) return;
-    onOpen?.();
-    setOpened(true);
+    onOpen();
     setFeedback((previous) => (previous.kind === 'error' ? { kind: 'idle' } : previous));
     inputRef.current?.focus({ preventScroll: true });
     inputRef.current?.select();
@@ -106,28 +132,29 @@ export function useDirectoryAiSelect({
 
   const close = useCallback(() => {
     if (!opened) return;
-    cancelActiveRequest();
-    setPendingConfirmation(null);
-    setBusy(false);
-    setOpened(false);
-    onClose?.();
-  }, [opened, cancelActiveRequest, onClose]);
+    resetActivity();
+    onClose();
+  }, [opened, resetActivity, onClose]);
 
-  const changeQuery = useCallback((nextQuery: string) => {
-    setQuery(nextQuery);
-    setPendingConfirmation(null);
-    setFeedback((previous) => (previous.kind === 'idle' ? previous : { kind: 'idle' }));
-  }, []);
+  const changeQuery = useCallback(
+    (nextQuery: string) => {
+      setQuery(nextQuery);
+      if (phaseRef.current.kind === 'confirming') {
+        transition({ kind: 'idle' });
+      }
+      setFeedback((previous) => (previous.kind === 'idle' ? previous : { kind: 'idle' }));
+    },
+    [transition],
+  );
 
   const changeMode = useCallback((nextMode: AiSelectionMode) => {
     setMode(nextMode);
   }, []);
 
   const cancel = useCallback(() => {
-    if (!busy) return;
-    cancelActiveRequest();
-    setBusy(false);
-  }, [busy, cancelActiveRequest]);
+    if (phaseRef.current.kind !== 'running') return;
+    resetActivity();
+  }, [resetActivity]);
 
   const executeSelection = useCallback(
     async (
@@ -137,9 +164,13 @@ export function useDirectoryAiSelect({
       previousSnapshot: PreviousSelectionSnapshot,
     ) => {
       const requestId = crypto.randomUUID();
-      activeRequestIdRef.current = requestId;
-      setBusy(true);
+      transition({ kind: 'running', requestId });
       setFeedback({ kind: 'idle' });
+
+      const isStillActive = () =>
+        mountedRef.current &&
+        phaseRef.current.kind === 'running' &&
+        phaseRef.current.requestId === requestId;
 
       try {
         const result = await resultOf(
@@ -153,8 +184,8 @@ export function useDirectoryAiSelect({
           }),
         );
 
-        if (!mountedRef.current || activeRequestIdRef.current !== requestId) return;
-        activeRequestIdRef.current = null;
+        if (!isStillActive()) return;
+        transition({ kind: 'idle' });
 
         const latestState = listingStore.getState();
         const merged = mergeAiSelectionResult(
@@ -178,8 +209,8 @@ export function useDirectoryAiSelect({
           partialComparison: !result.globalComparisonPreserved,
         });
       } catch (failure) {
-        if (!mountedRef.current || activeRequestIdRef.current !== requestId) return;
-        activeRequestIdRef.current = null;
+        if (!isStillActive()) return;
+        transition({ kind: 'idle' });
 
         if (failure instanceof StorageBrowserError && failure.code === 'Cancelled') {
           return;
@@ -192,17 +223,13 @@ export function useDirectoryAiSelect({
           return;
         }
         setFeedback({ kind: 'error', message: t(`errors:${errorKey(failure)}`) });
-      } finally {
-        if (mountedRef.current && activeRequestIdRef.current === null) {
-          setBusy(false);
-        }
       }
     },
-    [directoryLabel, listingStore, onApplySelection, t],
+    [directoryLabel, listingStore, onApplySelection, t, transition],
   );
 
   const submit = useCallback(async () => {
-    if (!enabled || busy || preparingRef.current || pendingConfirmation !== null) return;
+    if (!enabled || phaseRef.current.kind !== 'idle') return;
     const trimmed = query.trim();
     if (!trimmed) return;
 
@@ -224,49 +251,51 @@ export function useDirectoryAiSelect({
       primaryLocator: currentState.activeLocator ?? currentState.anchorLocator,
     };
 
-    preparingRef.current = true;
-    try {
-      const [profilesSnapshot, confirmBeforeSelect, contextFields] = await Promise.all([
-        resultOf(window.desktop.decisions.getProfiles()),
-        resultOf(window.desktop.settings.get('decisions.confirmBeforeSelect')),
-        resultOf(window.desktop.settings.get('decisions.contextFields')),
-      ]);
-      if (!mountedRef.current) return;
+    const token = ++prepareTokenRef.current;
+    transition({ kind: 'preparing', token });
 
-      const activeProfile =
-        profilesSnapshot.profiles.find((item) => item.id === profilesSnapshot.activeProfileId) ??
-        null;
+    const isStillPreparing = () =>
+      mountedRef.current &&
+      phaseRef.current.kind === 'preparing' &&
+      phaseRef.current.token === token;
+
+    try {
+      const { activeProfile, confirmBeforeSelect, contextFields } = await fetchPreflightState();
+      if (!isStillPreparing()) return;
+
       if (!activeProfile) {
+        transition({ kind: 'idle' });
         setFeedback({ kind: 'unconfigured' });
         return;
       }
 
       if (confirmBeforeSelect) {
-        setPendingConfirmation({
-          query: trimmed,
-          effectiveMode,
-          candidates,
-          previousSnapshot,
-          profile: activeProfile,
-          contextFields,
+        transition({
+          kind: 'confirming',
+          pending: {
+            query: trimmed,
+            effectiveMode,
+            candidates,
+            previousSnapshot,
+            profile: activeProfile,
+            contextFields,
+          },
         });
         return;
       }
 
       await executeSelection(trimmed, effectiveMode, candidates, previousSnapshot);
     } catch (failure) {
-      if (!mountedRef.current) return;
+      if (!isStillPreparing()) return;
+      transition({ kind: 'idle' });
       setFeedback({ kind: 'error', message: t(`errors:${errorKey(failure)}`) });
-    } finally {
-      preparingRef.current = false;
     }
-  }, [enabled, busy, pendingConfirmation, query, listingStore, rows, mode, executeSelection, t]);
+  }, [enabled, query, listingStore, rows, mode, executeSelection, t, transition]);
 
   const confirmPendingSelection = useCallback(
     async (dontAskAgain: boolean) => {
-      if (!pendingConfirmation) return;
-      const pending = pendingConfirmation;
-      setPendingConfirmation(null);
+      if (phaseRef.current.kind !== 'confirming') return;
+      const { pending } = phaseRef.current;
 
       if (dontAskAgain) {
         void (async () => {
@@ -290,16 +319,17 @@ export function useDirectoryAiSelect({
         pending.previousSnapshot,
       );
     },
-    [pendingConfirmation, mutateGlobal, executeSelection],
+    [mutateGlobal, executeSelection],
   );
 
   const dismissPendingConfirmation = useCallback(() => {
-    setPendingConfirmation(null);
+    if (phaseRef.current.kind !== 'confirming') return;
+    transition({ kind: 'idle' });
     inputRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [transition]);
 
   const undo = useCallback(() => {
-    if (!undoSnapshot || busy) return;
+    if (!undoSnapshot || phaseRef.current.kind !== 'idle') return;
     const latestEntries = listingStore.getState().entries;
     const restored = undoSnapshot.locators.filter((locator) => latestEntries.has(locator));
     const primary =
@@ -309,15 +339,18 @@ export function useDirectoryAiSelect({
     onApplySelection(restored, primary);
     setUndoSnapshot(null);
     setFeedback({ kind: 'idle' });
-  }, [undoSnapshot, busy, listingStore, onApplySelection]);
+  }, [undoSnapshot, listingStore, onApplySelection]);
+
+  const busy = phase.kind === 'running';
+  const pendingConfirmation = phase.kind === 'confirming' ? phase.pending : null;
 
   const handleEscape = useCallback(() => {
-    if (busy) {
+    if (phaseRef.current.kind === 'running') {
       cancel();
     } else {
       close();
     }
-  }, [busy, cancel, close]);
+  }, [cancel, close]);
 
   useKeyboardShortcuts([
     {
@@ -340,10 +373,11 @@ export function useDirectoryAiSelect({
     mode,
     busy,
     feedback,
-    canUndo: undoSnapshot !== null && !busy,
+    canUndo: undoSnapshot !== null && phase.kind === 'idle',
     pendingConfirmation,
     open,
     close,
+    resetActivity,
     changeQuery,
     changeMode,
     submit,

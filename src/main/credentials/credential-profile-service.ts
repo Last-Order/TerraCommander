@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { OperationContext } from '@main/common/operation-context';
+import { profileNameSchema } from '@main/common/profile-schemas';
 import type {
   CreateCredentialProfileRequest,
   CredentialAttributes,
@@ -264,11 +265,11 @@ export class CredentialProfileService {
   }
 
   private validateName(name: string): string {
-    const trimmed = name.trim();
-    if (trimmed.length === 0 || trimmed.length > 120) {
+    const parsed = profileNameSchema.safeParse(name);
+    if (!parsed.success) {
       throw new CredentialProfileError('InvalidArgument');
     }
-    return trimmed;
+    return parsed.data;
   }
 
   private assertRequiredSecrets(

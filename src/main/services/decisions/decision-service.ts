@@ -1,10 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import type { OperationContext } from '@main/common/operation-context';
-import {
-  CredentialProfileError,
-  getCredentialTypeDefinition,
-  type CredentialProfileService,
-} from '@main/credentials';
+import type { CredentialProfileService } from '@main/credentials';
 import {
   assertNotCancelled,
   buildSelectionEvaluationInput,
@@ -15,24 +10,21 @@ import {
   prepareSelectionCandidates,
   resolveSelectionResult,
   type CandidateDecision,
-  type DecisionProfileRecord,
   type DecisionProfileRepository,
   type DecisionProviderRegistry,
-  type ResolvedDecisionProfile,
 } from '@main/decisions';
 import { nowIso } from '@shared/date';
 import type {
   CreateDecisionProfileRequest,
   DecisionCatalog,
-  DecisionProfileSecrets,
   DecisionProfilesSnapshot,
-  DecisionProfileSummary,
   DecisionSelectionRequest,
   DecisionSelectionResult,
   TestDecisionConnectionRequest,
   UpdateDecisionProfileRequest,
 } from '@shared/decisions';
 import type { DecisionPreferences } from './decision-preferences';
+import { DecisionProfileManager } from './decision-profile-manager';
 
 const BATCH_CONCURRENCY = 2;
 
@@ -48,35 +40,10 @@ export interface DecisionServiceDependencies {
   readonly preferences: DecisionPreferences;
 }
 
-function mapCredentialError(error: unknown, fallback: 'InvalidArgument' | 'DecisionApiKeyInvalid') {
-  if (error instanceof DecisionError) return error;
-  if (error instanceof CredentialProfileError) {
-    switch (error.code) {
-      case 'CredentialNameExists':
-        return new DecisionError('DecisionProfileNameExists', error);
-      case 'CredentialStoreUnavailable':
-        return new DecisionError('CredentialStoreUnavailable', error);
-      case 'PersistenceFailed':
-        return new DecisionError('PersistenceFailed', error);
-      case 'Cancelled':
-        return new DecisionError('Cancelled', error);
-      case 'InvalidArgument':
-        return new DecisionError('InvalidArgument', error);
-      case 'NotFound':
-      case 'ClientConfigurationInvalid':
-        return new DecisionError(fallback, error);
-      default:
-        return new DecisionError(fallback, error);
-    }
-  }
-  return new DecisionError(fallback, error);
-}
-
-/** Coordinates decision profiles, shared credentials, provider execution, and cancellation. */
+/** Coordinates decision profiles, provider execution, batch scheduling, and cancellation. */
 export class DecisionService {
-  private readonly repository: DecisionProfileRepository;
+  private readonly profiles: DecisionProfileManager;
   private readonly registry: DecisionProviderRegistry;
-  private readonly credentialProfiles: CredentialProfileService;
   private readonly preferences: DecisionPreferences;
   private readonly activeSelections = new Map<string, ActiveOperation>();
   private readonly activeVerifications = new Set<ActiveOperation>();
@@ -88,9 +55,8 @@ export class DecisionService {
     credentialProfiles,
     preferences,
   }: DecisionServiceDependencies) {
-    this.repository = repository;
+    this.profiles = new DecisionProfileManager(repository, registry, credentialProfiles);
     this.registry = registry;
-    this.credentialProfiles = credentialProfiles;
     this.preferences = preferences;
   }
 
@@ -101,225 +67,52 @@ export class DecisionService {
 
   getProfiles(): DecisionProfilesSnapshot {
     this.assertOpen();
-    return this.snapshot();
+    return this.profiles.snapshot();
   }
 
-  async createProfile(
+  createProfile(
     request: CreateDecisionProfileRequest,
     ctx: OperationContext = {},
   ): Promise<DecisionProfilesSnapshot> {
     this.assertOpen();
-    const name = this.validateName(request.name);
-    if (this.repository.hasName(name)) {
-      throw new DecisionError('DecisionProfileNameExists');
-    }
-    this.registry.modelBinding(request.model, request.provider);
-    const registration = this.registry.registration(request.provider);
-    const attributes = registration.validateAttributes(request.attributes ?? {});
-
-    let credentialProfileId: string | undefined;
-    const { credentialType } = registration;
-    if (credentialType) {
-      try {
-        const credential = await this.credentialProfiles.create(
-          {
-            name,
-            type: credentialType,
-            attributes: {},
-            secrets: request.secrets,
-          },
-          ctx,
-        );
-        credentialProfileId = credential.id;
-      } catch (error) {
-        throw mapCredentialError(error, 'InvalidArgument');
-      }
-    }
-
-    const id = randomUUID();
-    const now = nowIso();
-    const record: DecisionProfileRecord = {
-      id,
-      name,
-      model: request.model,
-      provider: request.provider,
-      attributes,
-      ...(credentialProfileId ? { credentialProfileId } : {}),
-      createdAt: now,
-      updatedAt: now,
-      revision: 1,
-    };
-
-    try {
-      await this.repository.save(record, undefined, { activate: request.activate }, ctx);
-    } catch (error) {
-      if (credentialProfileId) {
-        await this.credentialProfiles.remove(credentialProfileId).catch(() => undefined);
-      }
-      throw error;
-    }
-
-    return this.snapshot();
+    return this.profiles.createProfile(request, ctx);
   }
 
-  async updateProfile(
+  updateProfile(
     request: UpdateDecisionProfileRequest,
     ctx: OperationContext = {},
   ): Promise<DecisionProfilesSnapshot> {
     this.assertOpen();
-    const existing = this.repository.get(request.id);
-    const registration = this.registry.registration(existing.provider);
-    const nextName = request.name !== undefined ? this.validateName(request.name) : existing.name;
-    if (this.repository.hasName(nextName, existing.id)) {
-      throw new DecisionError('DecisionProfileNameExists');
-    }
-
-    const nextAttributes =
-      request.attributes !== undefined
-        ? registration.validateAttributes(request.attributes)
-        : existing.attributes;
-    const hasSecretEdits = request.secrets !== undefined && Object.keys(request.secrets).length > 0;
-    const nameChanged = nextName !== existing.name;
-
-    let credentialProfileId = existing.credentialProfileId;
-    const { credentialType } = registration;
-    if (credentialType && (hasSecretEdits || nameChanged)) {
-      try {
-        if (credentialProfileId) {
-          await this.credentialProfiles.update(
-            {
-              id: credentialProfileId,
-              ...(nameChanged ? { name: nextName } : {}),
-              ...(hasSecretEdits ? { secrets: request.secrets } : {}),
-            },
-            ctx,
-          );
-        } else if (hasSecretEdits) {
-          const created = await this.credentialProfiles.create(
-            {
-              name: nextName,
-              type: credentialType,
-              attributes: {},
-              secrets: request.secrets,
-            },
-            ctx,
-          );
-          credentialProfileId = created.id;
-        }
-      } catch (error) {
-        throw mapCredentialError(error, 'InvalidArgument');
-      }
-    }
-
-    const updated: DecisionProfileRecord = {
-      id: existing.id,
-      name: nextName,
-      model: existing.model,
-      provider: existing.provider,
-      attributes: nextAttributes,
-      ...(credentialProfileId ? { credentialProfileId } : {}),
-      createdAt: existing.createdAt,
-      updatedAt: nowIso(),
-      revision: existing.revision + 1,
-    };
-
-    await this.repository.save(updated, existing.revision, {}, ctx);
-    return this.snapshot();
+    return this.profiles.updateProfile(request, ctx);
   }
 
-  async removeProfile(id: string, ctx: OperationContext = {}): Promise<DecisionProfilesSnapshot> {
+  removeProfile(id: string, ctx: OperationContext = {}): Promise<DecisionProfilesSnapshot> {
     this.assertOpen();
-    const existing = this.repository.get(id);
-    await this.repository.remove(id, existing.revision, ctx);
-
-    const credentialId = existing.credentialProfileId;
-    if (credentialId) {
-      const stillReferenced = this.repository
-        .list()
-        .some((profile) => profile.credentialProfileId === credentialId);
-      if (!stillReferenced) {
-        await this.credentialProfiles.remove(credentialId, ctx).catch(() => undefined);
-      }
-    }
-
-    return this.snapshot();
+    return this.profiles.removeProfile(id, ctx);
   }
 
-  async setActiveProfile(
+  setActiveProfile(
     id: string | null,
     ctx: OperationContext = {},
   ): Promise<DecisionProfilesSnapshot> {
     this.assertOpen();
-    await this.repository.setActiveProfile(id, ctx);
-    return this.snapshot();
+    return this.profiles.setActiveProfile(id, ctx);
   }
 
-  async testProfile(id: string, owner: number): Promise<void> {
-    this.assertOpen();
-    const controller = new AbortController();
-    const operation: ActiveOperation = { owner, controller };
-    this.activeVerifications.add(operation);
-    try {
-      const profile = await this.resolveProfile(id, { signal: controller.signal });
-      const provider = await this.registry.get(profile.provider, controller.signal);
-      await provider.verifyConnection(profile, controller.signal);
-    } catch (error) {
-      throw normalizeDecisionError(error, controller.signal);
-    } finally {
-      this.activeVerifications.delete(operation);
-    }
+  testProfile(id: string, owner: number): Promise<void> {
+    return this.runVerification(owner, async (signal) => {
+      const profile = await this.profiles.resolveProfile(id, { signal });
+      const provider = await this.registry.get(profile.provider, signal);
+      await provider.verifyConnection(profile, signal);
+    });
   }
 
-  async testConnection(request: TestDecisionConnectionRequest, owner: number): Promise<void> {
-    this.assertOpen();
-    const controller = new AbortController();
-    const operation: ActiveOperation = { owner, controller };
-    this.activeVerifications.add(operation);
-    try {
-      const binding = this.registry.modelBinding(request.model, request.provider);
-      const registration = this.registry.registration(request.provider);
-      const attributes = registration.validateAttributes(request.attributes ?? {});
-      const { credentialType } = registration;
-
-      let secrets: DecisionProfileSecrets = {};
-      if (credentialType) {
-        const providedSecrets = request.secrets ?? {};
-        const hasProvidedSecrets = Object.values(providedSecrets).some(
-          (value) => value.trim().length > 0,
-        );
-        if (hasProvidedSecrets) {
-          try {
-            secrets = getCredentialTypeDefinition(credentialType).validateSecrets(providedSecrets);
-          } catch (error) {
-            throw mapCredentialError(error, 'InvalidArgument');
-          }
-        } else if (request.profileId) {
-          const saved = await this.resolveProfile(request.profileId, { signal: controller.signal });
-          if (saved.provider !== request.provider || saved.model !== request.model) {
-            throw new DecisionError('InvalidArgument');
-          }
-          secrets = saved.secrets;
-        } else {
-          throw new DecisionError('InvalidArgument');
-        }
-      }
-
-      const provider = await this.registry.get(request.provider, controller.signal);
-      await provider.verifyConnection(
-        {
-          model: request.model,
-          upstreamModelId: binding.upstreamModelId,
-          provider: request.provider,
-          attributes,
-          secrets,
-        },
-        controller.signal,
-      );
-    } catch (error) {
-      throw normalizeDecisionError(error, controller.signal);
-    } finally {
-      this.activeVerifications.delete(operation);
-    }
+  testConnection(request: TestDecisionConnectionRequest, owner: number): Promise<void> {
+    return this.runVerification(owner, async (signal) => {
+      const profile = await this.profiles.resolveConnectionRequest(request, { signal });
+      const provider = await this.registry.get(profile.provider, signal);
+      await provider.verifyConnection(profile, signal);
+    });
   }
 
   async selectEntries(
@@ -333,7 +126,7 @@ export class DecisionService {
       throw new DecisionError('InvalidArgument');
     }
 
-    const targetProfileId = this.repository.getState().activeProfileId;
+    const targetProfileId = this.profiles.getActiveProfileId();
     if (!targetProfileId) {
       throw new DecisionError('DecisionProfileNotConfigured');
     }
@@ -342,7 +135,9 @@ export class DecisionService {
     this.activeSelections.set(request.requestId, { owner, controller });
 
     try {
-      const profile = await this.resolveProfile(targetProfileId, { signal: controller.signal });
+      const profile = await this.profiles.resolveProfile(targetProfileId, {
+        signal: controller.signal,
+      });
       const modelBinding = this.registry.modelBinding(profile.model, profile.provider);
       const { contextFields, selectionThreshold } = this.preferences.get();
       const { candidates, locatorByIndex } = prepareSelectionCandidates(
@@ -422,7 +217,24 @@ export class DecisionService {
     try {
       await this.registry.dispose();
     } finally {
-      await this.repository.flush();
+      await this.profiles.flush();
+    }
+  }
+
+  private async runVerification(
+    owner: number,
+    run: (signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    this.assertOpen();
+    const controller = new AbortController();
+    const operation: ActiveOperation = { owner, controller };
+    this.activeVerifications.add(operation);
+    try {
+      await run(controller.signal);
+    } catch (error) {
+      throw normalizeDecisionError(error, controller.signal);
+    } finally {
+      this.activeVerifications.delete(operation);
     }
   }
 
@@ -450,76 +262,6 @@ export class DecisionService {
 
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
     return results;
-  }
-
-  private async resolveProfile(
-    id: string,
-    ctx: OperationContext = {},
-  ): Promise<ResolvedDecisionProfile> {
-    const record = this.repository.get(id);
-    const binding = this.registry.modelBinding(record.model, record.provider);
-    const { credentialType } = this.registry.registration(record.provider);
-    let secrets: DecisionProfileSecrets = {};
-
-    if (credentialType) {
-      if (!record.credentialProfileId) {
-        throw new DecisionError('DecisionApiKeyInvalid');
-      }
-      try {
-        const resolved = await this.credentialProfiles.resolve(
-          record.credentialProfileId,
-          credentialType,
-          ctx,
-        );
-        secrets = structuredClone(resolved.secrets);
-      } catch (error) {
-        throw mapCredentialError(error, 'DecisionApiKeyInvalid');
-      }
-    }
-
-    return {
-      model: record.model,
-      upstreamModelId: binding.upstreamModelId,
-      provider: record.provider,
-      attributes: structuredClone(record.attributes),
-      secrets,
-    };
-  }
-
-  private snapshot(): DecisionProfilesSnapshot {
-    const state = this.repository.getState();
-    const profiles = state.profiles
-      .map((record) => this.summarize(record))
-      .toSorted((left, right) => left.name.localeCompare(right.name));
-    return {
-      activeProfileId: state.activeProfileId,
-      profiles,
-    };
-  }
-
-  private summarize(record: DecisionProfileRecord): DecisionProfileSummary {
-    const credential = record.credentialProfileId
-      ? this.credentialProfiles.peekSummary(record.credentialProfileId)
-      : undefined;
-    return {
-      id: record.id,
-      name: record.name,
-      model: record.model,
-      provider: record.provider,
-      attributes: structuredClone(record.attributes),
-      configuredSecrets: credential ? [...credential.configuredSecrets] : [],
-      secretHints: credential ? structuredClone(credential.secretHints) : {},
-      createdAt: record.createdAt,
-      updatedAt: record.updatedAt,
-    };
-  }
-
-  private validateName(name: string): string {
-    const trimmed = name.trim();
-    if (trimmed.length === 0 || trimmed.length > 120) {
-      throw new DecisionError('InvalidArgument');
-    }
-    return trimmed;
   }
 
   private assertOpen(): void {

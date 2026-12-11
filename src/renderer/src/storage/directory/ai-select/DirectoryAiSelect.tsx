@@ -1,15 +1,4 @@
-import {
-  ActionIcon,
-  Button,
-  Checkbox,
-  Loader,
-  Stack,
-  Text,
-  TextInput,
-  Transition,
-  type MantineTransition,
-} from '@mantine/core';
-import { useReducedMotion } from '@mantine/hooks';
+import { Button, Checkbox, Loader, Stack, Text, TextInput } from '@mantine/core';
 import {
   CornerDownLeft,
   ListChecks,
@@ -19,7 +8,6 @@ import {
   Square,
   Undo2,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,23 +17,19 @@ import {
   decisionModelName,
   decisionProviderLabel,
 } from '@renderer/decisions/decision-labels';
+import {
+  DirectoryOverlayBar,
+  OVERLAY_ACTION_BUTTON_SIZE,
+  OVERLAY_ICON_SIZE,
+  OVERLAY_TOGGLE_ICON_SIZE,
+  OverlayIconButton,
+} from '../DirectoryOverlayBar';
 import type { AiSelectionMode } from './directory-ai-select';
 import type {
   DirectoryAiSelectController,
   PendingAiSelectionConfirmation,
 } from './useDirectoryAiSelect';
-import listingClasses from '../DirectoryListing.module.css';
 import classes from './DirectoryAiSelect.module.css';
-
-const overlayTransition: MantineTransition = {
-  in: { opacity: 1, transform: 'translateY(0)' },
-  out: { opacity: 0, transform: 'translateY(-4px)' },
-  transitionProperty: 'opacity, transform',
-};
-
-const iconSize = 14;
-const toggleIconSize = 15;
-const actionButtonSize = 24;
 
 function isSubmitEvent(event: KeyboardEvent<HTMLInputElement>): boolean {
   return (
@@ -55,45 +39,6 @@ function isSubmitEvent(event: KeyboardEvent<HTMLInputElement>): boolean {
     !event.altKey &&
     !event.ctrlKey &&
     !event.metaKey
-  );
-}
-
-interface BarIconButtonProps {
-  label: string;
-  shortcut?: string;
-  disabled?: boolean;
-  pressed?: boolean;
-  className?: string | undefined;
-  icon: LucideIcon;
-  iconSize?: number;
-  onClick: () => void;
-}
-
-function BarIconButton({
-  label,
-  shortcut,
-  disabled = false,
-  pressed,
-  className,
-  icon: Icon,
-  iconSize: size = iconSize,
-  onClick,
-}: BarIconButtonProps) {
-  return (
-    <ActionIcon
-      size={actionButtonSize}
-      variant="subtle"
-      color="gray"
-      className={className}
-      disabled={disabled}
-      aria-pressed={pressed}
-      aria-label={label}
-      aria-keyshortcuts={shortcut}
-      title={shortcut ? `${label} (${shortcut})` : label}
-      onClick={onClick}
-    >
-      <Icon size={size} strokeWidth={1.5} aria-hidden="true" />
-    </ActionIcon>
   );
 }
 
@@ -157,7 +102,6 @@ interface DirectoryAiSelectProps {
 
 export function DirectoryAiSelect({ controller, hasSelection }: DirectoryAiSelectProps) {
   const { t } = useTranslation('storage');
-  const reduceMotion = useReducedMotion();
   const {
     opened,
     inputRef,
@@ -217,144 +161,130 @@ export function DirectoryAiSelect({ controller, hasSelection }: DirectoryAiSelec
 
   return (
     <>
-      <Transition
-        mounted={opened}
-        duration={reduceMotion ? 0 : 160}
-        exitDuration={reduceMotion ? 0 : 120}
-        timingFunction="ease-out"
-        transition={overlayTransition}
-      >
-        {(styles) => (
-          <div
-            className={listingClasses.searchOverlay}
-            data-directory-search
-            style={styles}
-            inert={!opened}
-            aria-hidden={!opened || undefined}
-          >
-            <section
-              className={classes.bar}
-              data-error={hasError || undefined}
-              aria-label={t('aiSelectTitle')}
-            >
-              <div className={classes.row}>
-                <TextInput
-                  ref={assignInputRef}
-                  variant="unstyled"
-                  size="xs"
-                  className={classes.input}
-                  aria-label={t('aiSelectInputLabel')}
-                  aria-keyshortcuts="Control+Shift+F"
-                  placeholder={t('aiSelectPlaceholder')}
-                  leftSection={
-                    busy ? (
-                      <Loader size={13} />
-                    ) : (
-                      <Sparkles size={iconSize} strokeWidth={1.5} aria-hidden="true" />
-                    )
-                  }
-                  leftSectionWidth={actionButtonSize}
-                  leftSectionPointerEvents="none"
-                  value={query}
-                  disabled={busy}
-                  onChange={(event) => changeQuery(event.currentTarget.value)}
-                  onKeyDown={handleKeyDown}
+      <DirectoryOverlayBar opened={opened}>
+        <section
+          className={classes.bar}
+          data-error={hasError || undefined}
+          aria-label={t('aiSelectTitle')}
+        >
+          <div className={classes.row}>
+            <TextInput
+              ref={assignInputRef}
+              variant="unstyled"
+              size="xs"
+              className={classes.input}
+              aria-label={t('aiSelectInputLabel')}
+              aria-keyshortcuts="Control+Shift+F"
+              placeholder={t('aiSelectPlaceholder')}
+              leftSection={
+                busy ? (
+                  <Loader size={13} />
+                ) : (
+                  <Sparkles size={OVERLAY_ICON_SIZE} strokeWidth={1.5} aria-hidden="true" />
+                )
+              }
+              leftSectionWidth={OVERLAY_ACTION_BUTTON_SIZE}
+              leftSectionPointerEvents="none"
+              value={query}
+              disabled={busy}
+              onChange={(event) => changeQuery(event.currentTarget.value)}
+              onKeyDown={handleKeyDown}
+            />
+
+            {statusText && (
+              <output className={classes.status} data-empty={statusEmpty || undefined}>
+                {statusText}
+              </output>
+            )}
+
+            <div className={classes.toggles}>
+              <OverlayIconButton
+                label={t('aiSelectModeReplace')}
+                pressed={effectiveMode === 'replace'}
+                disabled={busy}
+                className={classes.toggle}
+                icon={ListChecks}
+                iconSize={OVERLAY_TOGGLE_ICON_SIZE}
+                onClick={() => handleModeSelect('replace')}
+              />
+              <OverlayIconButton
+                label={t('aiSelectModeAdd')}
+                pressed={effectiveMode === 'add'}
+                disabled={busy}
+                className={classes.toggle}
+                icon={ListPlus}
+                iconSize={OVERLAY_TOGGLE_ICON_SIZE}
+                onClick={() => handleModeSelect('add')}
+              />
+              <OverlayIconButton
+                label={t('aiSelectModeRefine')}
+                pressed={effectiveMode === 'refine'}
+                disabled={busy || !hasSelection}
+                className={classes.toggle}
+                icon={ListFilter}
+                iconSize={OVERLAY_TOGGLE_ICON_SIZE}
+                onClick={() => handleModeSelect('refine')}
+              />
+            </div>
+
+            <span className={classes.divider} aria-hidden="true" />
+
+            <div className={classes.actions}>
+              {busy ? (
+                <OverlayIconButton
+                  label={t('aiSelectCancel')}
+                  shortcut="Escape"
+                  shortcutHint="Esc"
+                  icon={Square}
+                  onClick={cancel}
                 />
-
-                {statusText && (
-                  <output className={classes.status} data-empty={statusEmpty || undefined}>
-                    {statusText}
-                  </output>
-                )}
-
-                <div className={classes.toggles}>
-                  <BarIconButton
-                    label={t('aiSelectModeReplace')}
-                    pressed={effectiveMode === 'replace'}
-                    disabled={busy}
-                    className={classes.toggle}
-                    icon={ListChecks}
-                    iconSize={toggleIconSize}
-                    onClick={() => handleModeSelect('replace')}
-                  />
-                  <BarIconButton
-                    label={t('aiSelectModeAdd')}
-                    pressed={effectiveMode === 'add'}
-                    disabled={busy}
-                    className={classes.toggle}
-                    icon={ListPlus}
-                    iconSize={toggleIconSize}
-                    onClick={() => handleModeSelect('add')}
-                  />
-                  <BarIconButton
-                    label={t('aiSelectModeRefine')}
-                    pressed={effectiveMode === 'refine'}
-                    disabled={busy || !hasSelection}
-                    className={classes.toggle}
-                    icon={ListFilter}
-                    iconSize={toggleIconSize}
-                    onClick={() => handleModeSelect('refine')}
-                  />
-                </div>
-
-                <span className={classes.divider} aria-hidden="true" />
-
-                <div className={classes.actions}>
-                  {busy ? (
-                    <BarIconButton
-                      label={t('aiSelectCancel')}
-                      shortcut="Esc"
-                      icon={Square}
-                      onClick={cancel}
-                    />
-                  ) : (
-                    <BarIconButton
-                      label={t('aiSelectSubmit')}
-                      shortcut="Enter"
-                      disabled={query.trim().length === 0}
-                      icon={CornerDownLeft}
-                      onClick={() => void submit()}
-                    />
-                  )}
-                  <BarIconButton
-                    label={t('aiSelectUndo')}
-                    disabled={!canUndo}
-                    icon={Undo2}
-                    onClick={undo}
-                  />
-                  <BarIconButton
-                    label={t('aiSelectClose')}
-                    shortcut="Esc"
-                    icon={X}
-                    onClick={close}
-                  />
-                </div>
-              </div>
-
-              {feedback.kind === 'unconfigured' && (
-                <div className={classes.notice}>
-                  <span className={classes.noticeText}>{t('aiSelectNotConfigured')}</span>
-                  <Button size="compact-xs" variant="light" onClick={openSettings}>
-                    {t('aiSelectOpenSettings')}
-                  </Button>
-                </div>
+              ) : (
+                <OverlayIconButton
+                  label={t('aiSelectSubmit')}
+                  shortcut="Enter"
+                  disabled={query.trim().length === 0}
+                  icon={CornerDownLeft}
+                  onClick={() => void submit()}
+                />
               )}
-
-              {feedback.kind === 'error' && (
-                <div className={classes.notice} data-error="true" role="alert">
-                  <span className={classes.noticeText}>{feedback.message}</span>
-                </div>
-              )}
-
-              {feedback.kind === 'success' && feedback.partialComparison && (
-                <div className={classes.notice}>
-                  <span className={classes.noticeText}>{t('aiSelectPartialComparisonNotice')}</span>
-                </div>
-              )}
-            </section>
+              <OverlayIconButton
+                label={t('aiSelectUndo')}
+                disabled={!canUndo}
+                icon={Undo2}
+                onClick={undo}
+              />
+              <OverlayIconButton
+                label={t('aiSelectClose')}
+                shortcut="Escape"
+                shortcutHint="Esc"
+                icon={X}
+                onClick={close}
+              />
+            </div>
           </div>
-        )}
-      </Transition>
+
+          {feedback.kind === 'unconfigured' && (
+            <div className={classes.notice}>
+              <span className={classes.noticeText}>{t('aiSelectNotConfigured')}</span>
+              <Button size="compact-xs" variant="light" onClick={openSettings}>
+                {t('aiSelectOpenSettings')}
+              </Button>
+            </div>
+          )}
+
+          {feedback.kind === 'error' && (
+            <div className={classes.notice} data-error="true" role="alert">
+              <span className={classes.noticeText}>{feedback.message}</span>
+            </div>
+          )}
+
+          {feedback.kind === 'success' && feedback.partialComparison && (
+            <div className={classes.notice}>
+              <span className={classes.noticeText}>{t('aiSelectPartialComparisonNotice')}</span>
+            </div>
+          )}
+        </section>
+      </DirectoryOverlayBar>
 
       {pendingConfirmation && (
         <AiSelectConfirmDialog

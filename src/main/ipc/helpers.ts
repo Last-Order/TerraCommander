@@ -15,6 +15,11 @@ export interface TrustedIpc {
     run: (window: BrowserWindow, ...args: A) => T | Promise<T>,
   ): void;
   observeRendererSession(window: BrowserWindow, onReset: (owner: number) => void): void;
+  bindService<S extends object>(
+    getService: () => Promise<S>,
+    attach: (service: S, window: BrowserWindow) => (() => void) | void,
+  ): (window: BrowserWindow) => Promise<S>;
+  send(window: BrowserWindow, channel: string, payload: unknown): void;
 }
 
 export function createTrustedIpc(
@@ -89,5 +94,49 @@ export function createTrustedIpc(
     listeners.add(onReset);
   }
 
-  return { handle, observeRendererSession };
+  function bindService<S extends object>(
+    getService: () => Promise<S>,
+    attach: (service: S, window: BrowserWindow) => (() => void) | void,
+  ): (window: BrowserWindow) => Promise<S> {
+    const observedServices = new WeakMap<S, Set<number>>();
+    return async (window: BrowserWindow): Promise<S> => {
+      const service = await getService();
+      if (
+        window.webContents.isDestroyed() ||
+        !isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
+      ) {
+        throw new Error('Renderer session closed');
+      }
+      let owners = observedServices.get(service);
+      if (!owners) {
+        owners = new Set();
+        observedServices.set(service, owners);
+      }
+      const owner = window.webContents.id;
+      if (!owners.has(owner)) {
+        owners.add(owner);
+        const cleanup = attach(service, window);
+        window.webContents.once('destroyed', () => {
+          cleanup?.();
+          owners.delete(owner);
+        });
+      }
+      return service;
+    };
+  }
+
+  function send(window: BrowserWindow, channel: string, payload: unknown): void {
+    try {
+      if (
+        !window.webContents.isDestroyed() &&
+        isTrustedRenderer(window.webContents.mainFrame.url, entryUrl)
+      ) {
+        window.webContents.send(channel, payload);
+      }
+    } catch {
+      // Renderer frame may close while a main-process event is emitting.
+    }
+  }
+
+  return { handle, observeRendererSession, bindService, send };
 }

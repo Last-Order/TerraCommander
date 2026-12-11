@@ -2,19 +2,17 @@ import { existsSync } from 'node:fs';
 import Store from 'electron-store';
 import { z } from 'zod';
 import type { OperationContext } from '@main/common/operation-context';
+import { profileAttributesSchema, profileNameSchema } from '@main/common/profile-schemas';
 import { decisionModels, decisionProviders } from '@shared/decisions';
 import { assertNotCancelled, DecisionError } from '../core/errors';
-
-const attributeValueSchema = z.union([z.string().max(4096), z.number().finite(), z.boolean()]);
-const attributesSchema = z.record(z.string().min(1).max(128), attributeValueSchema);
 
 /** Stores only non-secret model configuration; secrets live in CredentialProfileService. */
 const decisionProfileRecordSchema = z.strictObject({
   id: z.uuid(),
-  name: z.string().trim().min(1).max(120),
+  name: profileNameSchema,
   model: z.enum(decisionModels),
   provider: z.enum(decisionProviders),
-  attributes: attributesSchema,
+  attributes: profileAttributesSchema,
   credentialProfileId: z.uuid().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

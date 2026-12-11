@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  profileAttributesSchema,
+  profileNameSchema,
+  profileSecretsInputSchema,
+} from '@main/common/profile-schemas';
 import { channels } from '@shared/contracts';
 import { credentialTypes } from '@shared/credentials';
 import { CredentialProfileError, getCredentialScope } from '../credentials';
@@ -7,22 +12,19 @@ import type { TrustedIpc } from './helpers';
 
 const noArguments = z.tuple([]);
 const credentialTypeSchema = z.enum(credentialTypes);
-const attributeValueSchema = z.union([z.string().max(4096), z.number().finite(), z.boolean()]);
-const attributesSchema = z.record(z.string().min(1).max(128), attributeValueSchema);
-const secretsSchema = z.record(z.string().min(1).max(128), z.string().max(65_536));
 
 const createCredentialSchema = z.strictObject({
-  name: z.string().min(1).max(120),
+  name: profileNameSchema,
   type: credentialTypeSchema,
-  attributes: attributesSchema,
-  secrets: secretsSchema.optional(),
+  attributes: profileAttributesSchema,
+  secrets: profileSecretsInputSchema.optional(),
 });
 
 const updateCredentialSchema = z.strictObject({
   id: z.uuid(),
-  name: z.string().min(1).max(120).optional(),
-  attributes: attributesSchema.optional(),
-  secrets: secretsSchema.optional(),
+  name: profileNameSchema.optional(),
+  attributes: profileAttributesSchema.optional(),
+  secrets: profileSecretsInputSchema.optional(),
 });
 
 function assertStorageCredentialType(type: (typeof credentialTypes)[number]): void {
