@@ -1,50 +1,76 @@
 import type { StructuredLogger } from '@main/common/logger';
+import type { CredentialType } from '@shared/credentials';
 import type {
+  DecisionFieldDescriptor,
   DecisionModelId,
   DecisionProfileAttributes,
   DecisionProfileSecrets,
-  DecisionProviderDescriptor,
   DecisionProviderId,
 } from '@shared/decisions';
-import type { Entry } from '@shared/storage';
 
-export interface SelectionCandidate {
-  readonly index: number;
-  readonly name: string;
-  readonly kind?: Entry['kind'] | undefined;
-  readonly size?: number | undefined;
-  readonly modifiedAt?: string | undefined;
-  readonly mediaType?: string | undefined;
+export type DecisionJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { readonly [key: string]: DecisionJsonValue | undefined }
+  | readonly DecisionJsonValue[];
+
+export type DecisionStatePart =
+  | { readonly type: 'text'; readonly text: string }
+  | { readonly type: 'json'; readonly value: DecisionJsonValue };
+
+export interface BooleanDecisionQuestion {
+  readonly type: 'boolean';
+  readonly instructions: string;
+  readonly criteria?:
+    | {
+        readonly true?: string | undefined;
+        readonly false?: string | undefined;
+      }
+    | undefined;
 }
 
-interface CandidateSelectionContext {
-  readonly currentTimeIso: string;
-  readonly timeZone: string;
-  readonly directoryLabel?: string | undefined;
-  readonly totalCount: number;
-  readonly globalComparisonPreserved: boolean;
+export type DecisionQuestion = BooleanDecisionQuestion;
+
+export interface DecisionEvaluationInput {
+  readonly state: readonly DecisionStatePart[];
+  readonly questions: Readonly<Record<string, DecisionQuestion>>;
 }
 
-export interface CandidateSelectionInput {
-  readonly query: string;
-  readonly context: CandidateSelectionContext;
-  /** Present when batching retains the full directory list for relative comparisons. */
-  readonly allCandidates?: readonly SelectionCandidate[] | undefined;
-  readonly targetCandidates: readonly SelectionCandidate[];
+export interface DecisionEvaluationOptions {
+  readonly maxRetries?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
-export interface CandidateDecision {
-  readonly index: number;
-  readonly selected: boolean;
-  readonly probability?: number | undefined;
+export interface BooleanDecisionAnswer {
+  readonly type: 'boolean';
+  readonly probability: number;
 }
 
-export interface CandidateSelectionBatchResult {
-  readonly decisions: readonly CandidateDecision[];
+export type DecisionAnswer = BooleanDecisionAnswer;
+
+export interface DecisionEvaluationUsage {
+  readonly inputTokens?: number | undefined;
+}
+
+export interface DecisionEvaluationResult {
+  readonly answers: Readonly<Record<string, DecisionAnswer>>;
+  readonly usage?: DecisionEvaluationUsage | undefined;
+}
+
+export interface DecisionModelBinding {
+  readonly modelId: DecisionModelId;
+  /** Provider-specific model identifier sent on the wire. */
+  readonly upstreamModelId: string;
+  readonly maxItemsPerRequest: number;
+  readonly maxContextTokens: number;
+  readonly supportsGlobalComparison: boolean;
 }
 
 export interface ResolvedDecisionProfile {
   readonly model: DecisionModelId;
+  readonly upstreamModelId: string;
   readonly provider: DecisionProviderId;
   readonly attributes: DecisionProfileAttributes;
   readonly secrets: DecisionProfileSecrets;
@@ -56,17 +82,21 @@ export interface DecisionProviderServices {
 
 export interface DecisionProvider {
   readonly id: DecisionProviderId;
-  evaluateSelection(
+  evaluate(
     profile: ResolvedDecisionProfile,
-    input: CandidateSelectionInput,
-    options: { threshold: number; signal?: AbortSignal | undefined },
-  ): Promise<CandidateSelectionBatchResult>;
+    input: DecisionEvaluationInput,
+    options?: DecisionEvaluationOptions,
+  ): Promise<DecisionEvaluationResult>;
   verifyConnection(profile: ResolvedDecisionProfile, signal?: AbortSignal): Promise<void>;
   dispose(): Promise<void>;
 }
 
 export interface DecisionProviderRegistration {
-  readonly descriptor: DecisionProviderDescriptor;
+  readonly id: DecisionProviderId;
+  readonly credentialType?: CredentialType | undefined;
+  /** Provider-owned non-secret fields; secret fields are derived from credentialType. */
+  readonly attributeFields: readonly DecisionFieldDescriptor[];
+  readonly models: readonly DecisionModelBinding[];
   readonly validateAttributes: (input: unknown) => DecisionProfileAttributes;
   readonly create: (
     services: DecisionProviderServices,

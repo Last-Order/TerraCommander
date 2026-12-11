@@ -6,6 +6,9 @@ import { DecisionError } from '@main/decisions';
 import {
   decisionContextFields,
   defaultDecisionContextFields,
+  defaultDecisionSelectionThreshold,
+  maxDecisionSelectionThreshold,
+  minDecisionSelectionThreshold,
   type DecisionContextField,
 } from '@shared/decisions';
 
@@ -21,21 +24,31 @@ export const decisionContextFieldsSchema = z
 
 export const decisionConfirmBeforeSelectSchema = z.boolean();
 
+export const decisionSelectionThresholdSchema = z
+  .number()
+  .finite()
+  .min(minDecisionSelectionThreshold)
+  .max(maxDecisionSelectionThreshold)
+  .transform((value) => Math.round(value * 100) / 100);
+
 export interface DecisionPreferenceValues {
   readonly contextFields: DecisionContextField[];
   readonly confirmBeforeSelect: boolean;
+  readonly selectionThreshold: number;
 }
 
 interface StoredDecisionPreferences {
   contextFields?: unknown;
   confirmBeforeSelect?: unknown;
+  selectionThreshold?: unknown;
 }
 
-/** Persists user preferences for decision-model context fields and pre-run confirmation. */
+/** Persists user preferences for decision-model context fields, confirmation, and confidence threshold. */
 export class DecisionPreferences {
   private readonly store: Store<StoredDecisionPreferences>;
   private contextFields: DecisionContextField[] = [...defaultDecisionContextFields];
   private confirmBeforeSelect = true;
+  private selectionThreshold = defaultDecisionSelectionThreshold;
 
   constructor() {
     this.store = new Store<StoredDecisionPreferences>({
@@ -52,6 +65,11 @@ export class DecisionPreferences {
         this.store.get('confirmBeforeSelect'),
       );
       if (savedConfirm.success) this.confirmBeforeSelect = savedConfirm.data;
+
+      const savedThreshold = decisionSelectionThresholdSchema.safeParse(
+        this.store.get('selectionThreshold'),
+      );
+      if (savedThreshold.success) this.selectionThreshold = savedThreshold.data;
     } catch {
       log.warn('Could not read saved decision preferences');
     }
@@ -61,6 +79,7 @@ export class DecisionPreferences {
     return {
       contextFields: [...this.contextFields],
       confirmBeforeSelect: this.confirmBeforeSelect,
+      selectionThreshold: this.selectionThreshold,
     };
   }
 
@@ -87,6 +106,19 @@ export class DecisionPreferences {
       throw new DecisionError('PersistenceFailed', error);
     }
     this.confirmBeforeSelect = parsed.data;
+    return this.get();
+  }
+
+  setSelectionThreshold(value: number): DecisionPreferenceValues {
+    const parsed = decisionSelectionThresholdSchema.safeParse(value);
+    if (!parsed.success) throw new DecisionError('InvalidArgument');
+    try {
+      this.store.set('selectionThreshold', parsed.data);
+    } catch (error) {
+      log.warn('Could not save decision selectionThreshold preference');
+      throw new DecisionError('PersistenceFailed', error);
+    }
+    this.selectionThreshold = parsed.data;
     return this.get();
   }
 }

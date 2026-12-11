@@ -1,18 +1,27 @@
 import {
   defaultDecisionContextFields,
   type DecisionContextField,
-  type DecisionModelDescriptor,
   type DecisionSelectionEntry,
   type DecisionSelectionResult,
 } from '@shared/decisions';
 import { DecisionError } from './errors';
-import type { CandidateDecision, SelectionCandidate } from './ports';
+import type { DecisionModelBinding } from './ports';
+import {
+  buildSelectionQuestion,
+  SELECTION_SYSTEM_PREAMBLE,
+  serializeSelectionCandidate,
+  type CandidateDecision,
+  type SelectionCandidate,
+} from './selection-prompt';
 
-export const DEFAULT_SELECTION_THRESHOLD = 0.5;
 export const MAX_SELECTION_ENTRIES = 5_000;
 const CONTEXT_TOKEN_SAFETY_RATIO = 0.65;
-const QUESTION_OVERHEAD_TOKENS = 28;
-const PROMPT_HEADER_TOKENS = 350;
+const DIRECTORY_CONTEXT_RESERVE_TOKENS = 64;
+
+export type SelectionModelLimits = Pick<
+  DecisionModelBinding,
+  'maxItemsPerRequest' | 'maxContextTokens' | 'supportsGlobalComparison'
+>;
 
 interface PreparedSelectionCandidates {
   readonly candidates: readonly SelectionCandidate[];
@@ -60,24 +69,64 @@ export function prepareSelectionCandidates(
   return { candidates, locatorByIndex };
 }
 
-/** Conservative UTF-8-aware token estimate so CJK filenames do not undercount context usage. */
+/** Conservative UTF-8 byte estimate paired with the safety ratio so CJK filenames do not undercount. */
 function estimateTextTokens(text: string): number {
   if (!text) return 0;
-  return Math.ceil(Buffer.byteLength(text, 'utf8') / 2.5);
+  return Math.ceil(Buffer.byteLength(text, 'utf8') / 3);
+}
+
+function estimateHeaderTokens(query: string): number {
+  return (
+    estimateTextTokens(SELECTION_SYSTEM_PREAMBLE) +
+    estimateTextTokens(query) +
+    DIRECTORY_CONTEXT_RESERVE_TOKENS
+  );
 }
 
 function estimateCandidateTokens(candidate: SelectionCandidate): number {
-  return estimateTextTokens(JSON.stringify(candidate));
+  return estimateTextTokens(JSON.stringify(serializeSelectionCandidate(candidate)));
 }
 
 function estimateQuestionTokens(candidate: SelectionCandidate): number {
-  return QUESTION_OVERHEAD_TOKENS + estimateTextTokens(candidate.name);
+  return estimateTextTokens(JSON.stringify(buildSelectionQuestion(candidate)));
+}
+
+function packBatches(
+  candidates: readonly SelectionCandidate[],
+  itemCosts: readonly number[],
+  maxItems: number,
+  budget: number,
+  includeAllCandidates: boolean,
+): PlannedSelectionBatch[] | null {
+  if (budget <= 0) return null;
+
+  const batches: PlannedSelectionBatch[] = [];
+  let current: SelectionCandidate[] = [];
+  let currentTokens = 0;
+
+  for (let index = 0; index < candidates.length; index += 1) {
+    const candidate = candidates[index]!;
+    const cost = itemCosts[index]!;
+    if (cost > budget) return null;
+    if (current.length > 0 && (current.length >= maxItems || currentTokens + cost > budget)) {
+      batches.push({ targetCandidates: current, includeAllCandidates });
+      current = [];
+      currentTokens = 0;
+    }
+    current.push(candidate);
+    currentTokens += cost;
+  }
+
+  if (current.length > 0) {
+    batches.push({ targetCandidates: current, includeAllCandidates });
+  }
+  return batches;
 }
 
 export function planSelectionBatches(
   candidates: readonly SelectionCandidate[],
   query: string,
-  model: DecisionModelDescriptor,
+  model: SelectionModelLimits,
 ): SelectionBatchPlan {
   if (candidates.length === 0) {
     return { batches: [], globalComparisonPreserved: true };
@@ -87,15 +136,14 @@ export function planSelectionBatches(
   }
 
   const maxTokens = Math.max(1, Math.floor(model.maxContextTokens * CONTEXT_TOKEN_SAFETY_RATIO));
-  const baseTokens = PROMPT_HEADER_TOKENS + estimateTextTokens(query);
+  const baseTokens = estimateHeaderTokens(query);
   const candidateTokenCounts = candidates.map(estimateCandidateTokens);
   const questionTokenCounts = candidates.map(estimateQuestionTokens);
   const allCandidatesTokens = candidateTokenCounts.reduce((sum, tokens) => sum + tokens, 0);
-
+  const allQuestionTokens = questionTokenCounts.reduce((sum, tokens) => sum + tokens, 0);
   const maxItems = Math.max(1, model.maxItemsPerRequest);
 
   // Single-pass fast path: all candidates and all questions fit in one call.
-  const allQuestionTokens = questionTokenCounts.reduce((sum, tokens) => sum + tokens, 0);
   if (
     candidates.length <= maxItems &&
     baseTokens + allCandidatesTokens + allQuestionTokens <= maxTokens
@@ -107,80 +155,34 @@ export function planSelectionBatches(
   }
 
   // Multi-batch with preserved global comparison: keep the full candidate list in shared state if it fits.
-  const canKeepGlobalContext =
-    model.supportsGlobalComparison && baseTokens + allCandidatesTokens < maxTokens;
-
-  if (canKeepGlobalContext) {
+  if (model.supportsGlobalComparison) {
     const questionBudget = maxTokens - baseTokens - allCandidatesTokens;
-    const batches: PlannedSelectionBatch[] = [];
-    let current: SelectionCandidate[] = [];
-    let currentQuestionTokens = 0;
-
-    for (let index = 0; index < candidates.length; index += 1) {
-      const candidate = candidates[index]!;
-      const qTokens = questionTokenCounts[index]!;
-      if (qTokens > questionBudget) {
-        current = [];
-        batches.length = 0;
-        break;
-      }
-      if (
-        current.length > 0 &&
-        (current.length >= maxItems || currentQuestionTokens + qTokens > questionBudget)
-      ) {
-        batches.push({ targetCandidates: current, includeAllCandidates: true });
-        current = [];
-        currentQuestionTokens = 0;
-      }
-      current.push(candidate);
-      currentQuestionTokens += qTokens;
-    }
-
-    if (current.length > 0) {
-      batches.push({ targetCandidates: current, includeAllCandidates: true });
-    }
-    if (batches.length > 0) {
+    const globalBatches = packBatches(
+      candidates,
+      questionTokenCounts,
+      maxItems,
+      questionBudget,
+      true,
+    );
+    if (globalBatches && globalBatches.length > 0) {
       return {
-        batches,
+        batches: globalBatches,
         globalComparisonPreserved: true,
       };
     }
   }
 
   // Fallback: slice-local batches when full directory context exceeds the safe token budget.
-  const sliceBudget = maxTokens - baseTokens;
-  if (sliceBudget <= 0) {
+  const sliceCosts = candidates.map(
+    (_candidate, index) => candidateTokenCounts[index]! + questionTokenCounts[index]!,
+  );
+  const sliceBatches = packBatches(candidates, sliceCosts, maxItems, maxTokens - baseTokens, false);
+  if (!sliceBatches || sliceBatches.length === 0) {
     throw new DecisionError('DecisionRequestTooLarge');
   }
 
-  const batches: PlannedSelectionBatch[] = [];
-  let current: SelectionCandidate[] = [];
-  let currentTokens = 0;
-
-  for (let index = 0; index < candidates.length; index += 1) {
-    const candidate = candidates[index]!;
-    const itemTokens = candidateTokenCounts[index]! + questionTokenCounts[index]!;
-    if (itemTokens > sliceBudget) {
-      throw new DecisionError('DecisionRequestTooLarge');
-    }
-    if (
-      current.length > 0 &&
-      (current.length >= maxItems || currentTokens + itemTokens > sliceBudget)
-    ) {
-      batches.push({ targetCandidates: current, includeAllCandidates: false });
-      current = [];
-      currentTokens = 0;
-    }
-    current.push(candidate);
-    currentTokens += itemTokens;
-  }
-
-  if (current.length > 0) {
-    batches.push({ targetCandidates: current, includeAllCandidates: false });
-  }
-
   return {
-    batches,
+    batches: sliceBatches,
     globalComparisonPreserved: false,
   };
 }

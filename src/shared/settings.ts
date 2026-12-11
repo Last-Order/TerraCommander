@@ -8,6 +8,7 @@ export const settingKeys = [
   'updates.includePrereleases',
   'decisions.contextFields',
   'decisions.confirmBeforeSelect',
+  'decisions.selectionThreshold',
 ] as const;
 
 export type SettingKey = (typeof settingKeys)[number];
@@ -19,6 +20,7 @@ export interface AppSettingsMap {
   'updates.includePrereleases': boolean;
   'decisions.contextFields': DecisionContextField[];
   'decisions.confirmBeforeSelect': boolean;
+  'decisions.selectionThreshold': number;
 }
 
 export interface SettingsApi {

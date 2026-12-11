@@ -70,6 +70,7 @@ describe('DecisionService', () => {
       expect.objectContaining({
         id: 'google-ai-studio',
         credentialType: 'google-ai-studio-api-key',
+        fields: [{ key: 'apiKey', kind: 'secret', required: true, secret: true }],
       }),
     ]);
     await service.dispose();
@@ -357,5 +358,86 @@ describe('DecisionService', () => {
 
     await service.dispose();
     await credentialProfiles.dispose();
+  });
+
+  it('applies the configured selectionThreshold preference when selecting entries', async () => {
+    const { service, credentialProfiles, preferences } = createDesktopServices();
+    await service.createProfile({
+      name: 'Gemini',
+      model: 'gemini-decision-1',
+      provider: 'google-ai-studio',
+      secrets: { apiKey: 'AIzaSyThresholdKey1234' },
+    });
+    preferences.setSelectionThreshold(0.8);
+
+    mocks.netFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          answers: {
+            '1': { type: 'noul', noul: 0.85, confidence: 0.85 },
+            '2': { type: 'noul', noul: 0.65, confidence: 0.65 },
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const result = await service.selectEntries(
+      {
+        requestId: '55555555-5555-4555-8555-555555555555',
+        query: 'select matching files',
+        directoryLabel: 'Docs',
+        entries: [
+          { locator: 'loc-1', name: 'high.pdf', kind: 'file' },
+          { locator: 'loc-2', name: 'medium.pdf', kind: 'file' },
+        ],
+      },
+      1,
+    );
+
+    expect(result.matchedLocators).toEqual(['loc-1']);
+    expect(result.primaryLocator).toBe('loc-1');
+
+    await service.dispose();
+    await credentialProfiles.dispose();
+  });
+
+  it('reads catalog and profiles without loading the Vercel AI SDK or provider SDK', async () => {
+    vi.resetModules();
+    vi.doMock('ai', () => {
+      throw new Error('The Vercel AI SDK must not load before provider execution.');
+    });
+    vi.doMock('@ai-sdk/google', () => {
+      throw new Error('The Google AI SDK must not load before provider execution.');
+    });
+    try {
+      const directory = mkdtempSync(join(tmpdir(), 'terra-decisions-lazy-'));
+      tempDirs.push(directory);
+      mocks.setUserDataPath(directory);
+
+      const [
+        { CredentialProfileService: FreshCredentials },
+        { DecisionPreferences: FreshPreferences },
+        { createDesktopDecisionService: createFreshService },
+      ] = await Promise.all([
+        import('@main/credentials'),
+        import('./decision-preferences'),
+        import('@main/decisions/runtime/desktop-decisions'),
+      ]);
+
+      const credentialProfiles = new FreshCredentials(directory);
+      const preferences = new FreshPreferences();
+      const service = createFreshService(credentialProfiles, preferences);
+
+      expect(service.getCatalog().providers[0]?.id).toBe('google-ai-studio');
+      expect(service.getProfiles().profiles).toEqual([]);
+
+      await service.dispose();
+      await credentialProfiles.dispose();
+    } finally {
+      vi.doUnmock('ai');
+      vi.doUnmock('@ai-sdk/google');
+      vi.resetModules();
+    }
   });
 });

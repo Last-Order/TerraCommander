@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { DecisionModelDescriptor, DecisionSelectionEntry } from '@shared/decisions';
+import type { DecisionSelectionEntry } from '@shared/decisions';
 import {
   MAX_SELECTION_ENTRIES,
   planSelectionBatches,
   prepareSelectionCandidates,
   resolveSelectionResult,
+  type SelectionModelLimits,
 } from './selection-planner';
+import { buildSelectionEvaluationInput, parseSelectionBatchResult } from './selection-prompt';
 
-const geminiModel: DecisionModelDescriptor = {
-  id: 'gemini-decision-1',
-  providers: ['google-ai-studio'],
+const geminiModel: SelectionModelLimits = {
   maxItemsPerRequest: 1000,
   maxContextTokens: 262_144,
   supportsGlobalComparison: true,
@@ -82,7 +82,7 @@ describe('selection-planner', () => {
   });
 
   it('falls back to slice-local batches when full directory context exceeds token budget', () => {
-    const tightModel: DecisionModelDescriptor = {
+    const tightModel: SelectionModelLimits = {
       ...geminiModel,
       maxItemsPerRequest: 100,
       maxContextTokens: 1500,
@@ -129,5 +129,39 @@ describe('selection-planner', () => {
     ]);
     expect(result.primaryLocator).toBe('/secret/user/path/file-3.pdf');
     expect(result.evaluatedCount).toBe(4);
+  });
+
+  it('builds provider-neutral evaluation input and applies threshold to boolean answers', () => {
+    const { candidates } = prepareSelectionCandidates(makeEntries(2));
+    const evaluationInput = buildSelectionEvaluationInput({
+      query: 'Select PDFs',
+      context: {
+        currentTimeIso: '2026-12-09T15:00:00.000Z',
+        timeZone: 'Asia/Shanghai',
+        directoryLabel: 'Docs',
+        totalCount: 2,
+        globalComparisonPreserved: true,
+      },
+      targetCandidates: candidates,
+    });
+
+    expect(evaluationInput.state).toHaveLength(2);
+    expect(Object.keys(evaluationInput.questions)).toEqual(['1', '2']);
+    expect(evaluationInput.questions['1']?.type).toBe('boolean');
+
+    const decisions = parseSelectionBatchResult(
+      candidates,
+      {
+        answers: {
+          '1': { type: 'boolean', probability: 0.8 },
+          '2': { type: 'boolean', probability: 0.2 },
+        },
+      },
+      0.5,
+    );
+    expect(decisions).toEqual([
+      { index: 1, selected: true, probability: 0.8 },
+      { index: 2, selected: false, probability: 0.2 },
+    ]);
   });
 });

@@ -42,3 +42,44 @@
 .switchControl {
   flex: none;
 }
+
+.thresholdHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.thresholdCopy {
+  min-inline-size: 0;
+  flex: 1;
+}
+
+.thresholdValue {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.thresholdControl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.thresholdScale {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.thresholdScale > :nth-child(2) {
+  text-align: center;
+}
+
+.thresholdScale > :last-child {
+  text-align: end;
+}

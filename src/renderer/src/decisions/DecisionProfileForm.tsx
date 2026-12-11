@@ -1,4 +1,15 @@
-import { ActionIcon, Button, NativeSelect, PasswordInput, Stack, TextInput } from '@mantine/core';
+import {
+  ActionIcon,
+  Button,
+  Checkbox,
+  NativeSelect,
+  NumberInput,
+  PasswordInput,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+} from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { AlertCircle, Check, CheckCircle2, PlugZap } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -45,7 +56,13 @@ function initialAttributes(
   for (const field of provider.fields) {
     if (field.secret) continue;
     const saved = editing?.attributes[field.key];
-    result[field.key] = saved ?? '';
+    if (saved !== undefined) {
+      result[field.key] = saved;
+    } else if (field.kind === 'boolean') {
+      result[field.key] = false;
+    } else {
+      result[field.key] = '';
+    }
   }
   return result;
 }
@@ -57,7 +74,7 @@ export function DecisionProfileForm({
   onCancel,
   onSaved,
 }: DecisionProfileFormProps) {
-  const { t } = useTranslation(['decisions', 'common', 'errors']);
+  const { t } = useTranslation(['decisions', 'credentials', 'common', 'errors']);
   const defaultModel =
     catalog.models.find((item) => item.id === editing?.model) ?? catalog.models[0]!;
   const defaultProviderId =
@@ -85,6 +102,7 @@ export function DecisionProfileForm({
     initialAttributes(provider, editing),
   );
   const [secrets, setSecrets] = useState<DecisionProfileSecrets>({});
+  const [clearedSecrets, setClearedSecrets] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testStatus, setTestStatus] = useState<TestStatus>({ kind: 'idle' });
@@ -112,6 +130,7 @@ export function DecisionProfileForm({
       setProviderId(nextProvider.id);
       setAttributes(initialAttributes(nextProvider, undefined));
       setSecrets({});
+      setClearedSecrets({});
     }
     setTestStatus({ kind: 'idle' });
     if (!nameEdited) {
@@ -125,6 +144,7 @@ export function DecisionProfileForm({
     setProviderId(nextProvider.id);
     setAttributes(initialAttributes(nextProvider, undefined));
     setSecrets({});
+    setClearedSecrets({});
     setTestStatus({ kind: 'idle' });
     if (!nameEdited) {
       setName(suggestDecisionProfileName(model.id, nextProvider.id, existingNames));
@@ -146,10 +166,14 @@ export function DecisionProfileForm({
     return payload;
   }
 
-  function buildSecretsPayload(): DecisionProfileSecrets {
+  function buildSecretsPayload(includeCleared: boolean): DecisionProfileSecrets {
     const payload: DecisionProfileSecrets = {};
     for (const field of provider.fields) {
       if (!field.secret) continue;
+      if (includeCleared && clearedSecrets[field.key]) {
+        payload[field.key] = '';
+        continue;
+      }
       const value = secrets[field.key];
       if (value !== undefined && value.trim().length > 0) {
         payload[field.key] = value.trim();
@@ -162,7 +186,8 @@ export function DecisionProfileForm({
     if (!field.required) return true;
     if (field.secret) {
       const hasInput = (secrets[field.key]?.trim().length ?? 0) > 0;
-      const hasSaved = editing?.configuredSecrets.includes(field.key) ?? false;
+      const hasSaved =
+        !clearedSecrets[field.key] && (editing?.configuredSecrets.includes(field.key) ?? false);
       return hasInput || hasSaved;
     }
     const value = attributes[field.key];
@@ -175,7 +200,7 @@ export function DecisionProfileForm({
     setTestStatus({ kind: 'idle' });
     try {
       const nextAttributes = buildAttributesPayload();
-      const nextSecrets = buildSecretsPayload();
+      const nextSecrets = buildSecretsPayload(false);
       await resultOf(
         window.desktop.decisions.testConnection({
           model: model.id,
@@ -199,7 +224,7 @@ export function DecisionProfileForm({
     setSubmitting(true);
     try {
       const nextAttributes = buildAttributesPayload();
-      const nextSecrets = buildSecretsPayload();
+      const nextSecrets = buildSecretsPayload(true);
       const resolvedName =
         name.trim() ||
         editing?.name ||
@@ -278,36 +303,115 @@ export function DecisionProfileForm({
     return null;
   }
 
-  function renderField(field: DecisionFieldDescriptor, index: number) {
+  function renderFieldInput(
+    field: DecisionFieldDescriptor,
+    index: number,
+    attachTestAction: boolean,
+  ) {
     const label = decisionFieldLabel(field, t);
     const hasSavedSecret = editing?.configuredSecrets.includes(field.key) ?? false;
     const placeholder = decisionFieldPlaceholder(field, hasSavedSecret, t);
-    const attachTestAction = index === inlineTestFieldIndex;
+    const inputClassName = attachTestAction ? classes.fieldInput : undefined;
+    const autofocus = index === 0 || undefined;
 
-    const inputControl = field.secret ? (
-      <PasswordInput
-        className={attachTestAction ? classes.fieldInput : undefined}
-        label={label}
-        required={field.required && !hasSavedSecret}
-        placeholder={placeholder}
-        value={secrets[field.key] ?? ''}
-        disabled={busy}
-        data-autofocus={index === 0 || undefined}
-        onChange={(event) => {
-          const value = event.currentTarget.value;
-          setSecrets((previous) => ({ ...previous, [field.key]: value }));
-          setTestStatus({ kind: 'idle' });
-        }}
-      />
-    ) : (
+    if (field.secret) {
+      const willClear = Boolean(clearedSecrets[field.key]);
+      return (
+        <PasswordInput
+          className={inputClassName}
+          label={label}
+          required={field.required && !hasSavedSecret}
+          placeholder={placeholder}
+          value={secrets[field.key] ?? ''}
+          disabled={busy}
+          data-autofocus={autofocus}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setSecrets((previous) => ({ ...previous, [field.key]: value }));
+            if (willClear && value.length > 0) {
+              setClearedSecrets((previous) => ({ ...previous, [field.key]: false }));
+            }
+            setTestStatus({ kind: 'idle' });
+          }}
+        />
+      );
+    }
+
+    if (field.kind === 'boolean') {
+      return (
+        <Checkbox
+          className={inputClassName}
+          label={label}
+          checked={Boolean(attributes[field.key])}
+          disabled={busy}
+          data-autofocus={autofocus}
+          onChange={(event) => {
+            const checked = event.currentTarget.checked;
+            setAttributes((previous) => ({ ...previous, [field.key]: checked }));
+            setTestStatus({ kind: 'idle' });
+          }}
+        />
+      );
+    }
+
+    if (field.kind === 'number') {
+      const value = attributes[field.key];
+      return (
+        <NumberInput
+          className={inputClassName}
+          label={label}
+          required={field.required}
+          value={typeof value === 'number' ? value : ''}
+          disabled={busy}
+          data-autofocus={autofocus}
+          onChange={(next) => {
+            if (typeof next === 'number') {
+              setAttributes((previous) => ({ ...previous, [field.key]: next }));
+            } else {
+              setAttributes((previous) => {
+                const copy = { ...previous };
+                delete copy[field.key];
+                return copy;
+              });
+            }
+            setTestStatus({ kind: 'idle' });
+          }}
+        />
+      );
+    }
+
+    if (field.kind === 'textarea') {
+      const value = attributes[field.key];
+      return (
+        <Textarea
+          className={inputClassName}
+          label={label}
+          required={field.required}
+          placeholder={placeholder}
+          value={typeof value === 'string' ? value : ''}
+          disabled={busy}
+          minRows={3}
+          data-autofocus={autofocus}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setAttributes((previous) => ({ ...previous, [field.key]: next }));
+            setTestStatus({ kind: 'idle' });
+          }}
+        />
+      );
+    }
+
+    const value = attributes[field.key];
+    return (
       <TextInput
-        className={attachTestAction ? classes.fieldInput : undefined}
+        className={inputClassName}
+        type={field.kind === 'url' ? 'url' : 'text'}
         label={label}
         required={field.required}
         placeholder={placeholder}
-        value={typeof attributes[field.key] === 'string' ? String(attributes[field.key]) : ''}
+        value={typeof value === 'string' ? value : ''}
         disabled={busy}
-        data-autofocus={index === 0 || undefined}
+        data-autofocus={autofocus}
         onChange={(event) => {
           const next = event.currentTarget.value;
           setAttributes((previous) => ({ ...previous, [field.key]: next }));
@@ -315,9 +419,44 @@ export function DecisionProfileForm({
         }}
       />
     );
+  }
+
+  function renderField(field: DecisionFieldDescriptor, index: number) {
+    const hasSavedSecret = editing?.configuredSecrets.includes(field.key) ?? false;
+    const willClear = Boolean(clearedSecrets[field.key]);
+    const attachTestAction = index === inlineTestFieldIndex;
+    const inputControl = renderFieldInput(field, index, attachTestAction);
+
+    const optionalSecretActions =
+      field.secret && editing && hasSavedSecret && !field.required ? (
+        <div className={classes.secretActions}>
+          <Text size="xs" c="dimmed">
+            {willClear ? t('credentials:secretWillBeCleared') : ''}
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color={willClear ? 'gray' : 'red'}
+            disabled={busy}
+            onClick={() => {
+              const next = !willClear;
+              setClearedSecrets((previous) => ({ ...previous, [field.key]: next }));
+              if (next) setSecrets((previous) => ({ ...previous, [field.key]: '' }));
+              setTestStatus({ kind: 'idle' });
+            }}
+          >
+            {willClear ? t('common:cancel') : t('credentials:clearSecret')}
+          </Button>
+        </div>
+      ) : null;
 
     if (!attachTestAction) {
-      return <div key={field.key}>{inputControl}</div>;
+      return (
+        <div key={field.key}>
+          {inputControl}
+          {optionalSecretActions}
+        </div>
+      );
     }
 
     return (
@@ -326,6 +465,7 @@ export function DecisionProfileForm({
           {inputControl}
           {renderTestButton()}
         </div>
+        {optionalSecretActions}
         {renderTestStatus()}
       </div>
     );

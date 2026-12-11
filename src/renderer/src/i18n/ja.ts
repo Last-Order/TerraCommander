@@ -153,7 +153,8 @@ export const ja = {
     savedNotice: '判定モデルを保存しました。',
     deletedNotice: '判定モデルを削除しました。',
     behaviorTitle: '選択とコンテキスト',
-    behaviorDescription: '判定モデルに送信するメタデータ項目と、実行前の確認動作を設定します。',
+    behaviorDescription:
+      '判定モデルに送信するメタデータ、選択の厳格さ、実行前の確認動作を設定します。',
     contextFieldsTitle: 'コンテキスト項目',
     contextFieldsDescription:
       'リクエストに含める項目のメタデータを選択します。ファイルの内容は送信されません。',
@@ -168,6 +169,12 @@ export const ja = {
     confirmBeforeSelectTitle: '実行前に確認する',
     confirmBeforeSelectDescription:
       'フォルダのメタデータを判定モデルに送信する前に確認ダイアログを表示します。',
+    selectionThresholdTitle: '信頼度しきい値',
+    selectionThresholdDescription:
+      '項目を選択するために必要な最低信頼度です。値が高いほど判定が厳格になります。',
+    selectionThresholdBroader: '広め (5%)',
+    selectionThresholdDefault: '既定 (50%)',
+    selectionThresholdStricter: '厳格 (95%)',
   },
   storage: {
     title: 'ストレージ',

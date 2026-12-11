@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CandidateSelectionInput, ResolvedDecisionProfile } from '@main/decisions/core/ports';
+import type { DecisionEvaluationInput, ResolvedDecisionProfile } from '@main/decisions/core/ports';
 import { GoogleAiStudioProvider } from './provider';
 
 const mocks = vi.hoisted(() => ({
@@ -16,37 +16,44 @@ afterEach(() => {
 
 const baseProfile: ResolvedDecisionProfile = {
   model: 'gemini-decision-1',
+  upstreamModelId: 'gemini-decision-1',
   provider: 'google-ai-studio',
   attributes: {},
   secrets: { apiKey: 'test-gemini-key' },
 };
 
-const baseInput: CandidateSelectionInput = {
-  query: 'Select PDF invoices larger than 1MB',
-  context: {
-    currentTimeIso: '2026-12-09T15:00:00.000Z',
-    timeZone: 'Asia/Shanghai',
-    directoryLabel: 'Finance / 2026',
-    totalCount: 2,
-    globalComparisonPreserved: true,
-  },
-  targetCandidates: [
+const baseInput: DecisionEvaluationInput = {
+  state: [
+    { type: 'text', text: 'Evaluate which items match user_request.' },
     {
-      index: 1,
-      name: 'invoice-nov.pdf',
-      kind: 'file',
-      size: 2_500_000,
-      modifiedAt: '2026-11-30T10:00:00.000Z',
-      mediaType: 'application/pdf',
-    },
-    {
-      index: 2,
-      name: 'notes.txt',
-      kind: 'file',
-      size: 512,
-      modifiedAt: '2026-12-01T10:00:00.000Z',
+      type: 'json',
+      value: {
+        user_request: 'Select PDF invoices larger than 1MB',
+        entries: [
+          { i: 1, name: 'invoice-nov.pdf', kind: 'file', size: 2_500_000 },
+          { i: 2, name: 'notes.txt', kind: 'file', size: 512 },
+        ],
+      },
     },
   ],
+  questions: {
+    '1': {
+      type: 'boolean',
+      instructions: 'Should entry i=1 ("invoice-nov.pdf") be selected?',
+      criteria: {
+        true: 'Matches user_request.',
+        false: 'Does not match user_request.',
+      },
+    },
+    '2': {
+      type: 'boolean',
+      instructions: 'Should entry i=2 ("notes.txt") be selected?',
+      criteria: {
+        true: 'Matches user_request.',
+        false: 'Does not match user_request.',
+      },
+    },
+  },
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -61,7 +68,7 @@ function createProvider() {
 }
 
 describe('GoogleAiStudioProvider', () => {
-  it('calls the Gemini Decisions endpoint via Electron net.fetch and parses noul probabilities', async () => {
+  it('calls the Gemini Decisions endpoint via Electron net.fetch and parses boolean probabilities', async () => {
     mocks.netFetch.mockResolvedValueOnce(
       jsonResponse({
         answers: {
@@ -77,7 +84,7 @@ describe('GoogleAiStudioProvider', () => {
     );
 
     const provider = createProvider();
-    const result = await provider.evaluateSelection(baseProfile, baseInput, { threshold: 0.5 });
+    const result = await provider.evaluate(baseProfile, baseInput);
 
     expect(mocks.netFetch).toHaveBeenCalledTimes(1);
     const [url, init] = mocks.netFetch.mock.calls[0]!;
@@ -110,12 +117,36 @@ describe('GoogleAiStudioProvider', () => {
     expect(body.model).toBe('gemini-decision-1');
     expect(Object.keys(body.questions)).toEqual(['1', '2']);
     expect(body.questions['1']?.type).toBe('noul');
-    expect(body.questions['1']?.criteria?.true_description).toBeTruthy();
+    expect(body.questions['1']?.criteria?.true_description).toBe('Matches user_request.');
 
-    expect(result.decisions).toEqual([
-      { index: 1, selected: true, probability: 0.94 },
-      { index: 2, selected: false, probability: 0.04 },
-    ]);
+    expect(result.answers).toEqual({
+      '1': { type: 'boolean', probability: 0.94 },
+      '2': { type: 'boolean', probability: 0.04 },
+    });
+    expect(result.usage).toEqual({ inputTokens: 180 });
+  });
+
+  it('sends upstreamModelId rather than assuming logical model ID matches wire ID', async () => {
+    mocks.netFetch.mockResolvedValueOnce(
+      jsonResponse({
+        answers: {
+          ok: { type: 'noul', noul: 0.99, confidence: 0.99 },
+        },
+      }),
+    );
+
+    const provider = createProvider();
+    await provider.verifyConnection({
+      ...baseProfile,
+      upstreamModelId: 'gemini-decision-1-preview',
+    });
+
+    const rawBody =
+      typeof mocks.netFetch.mock.calls[0]?.[1]?.body === 'string'
+        ? mocks.netFetch.mock.calls[0][1].body
+        : '';
+    const body = JSON.parse(rawBody) as { model: string };
+    expect(body.model).toBe('gemini-decision-1-preview');
   });
 
   it('maps safety filter prompt_feedback refusals to DecisionRequestBlocked', async () => {
@@ -126,9 +157,9 @@ describe('GoogleAiStudioProvider', () => {
     );
 
     const provider = createProvider();
-    await expect(
-      provider.evaluateSelection(baseProfile, baseInput, { threshold: 0.5 }),
-    ).rejects.toMatchObject({ code: 'DecisionRequestBlocked' });
+    await expect(provider.evaluate(baseProfile, baseInput)).rejects.toMatchObject({
+      code: 'DecisionRequestBlocked',
+    });
   });
 
   it('maps invalid API key responses to DecisionApiKeyInvalid', async () => {

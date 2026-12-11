@@ -7,9 +7,10 @@ import {
 } from '@main/credentials';
 import {
   assertNotCancelled,
-  DEFAULT_SELECTION_THRESHOLD,
+  buildSelectionEvaluationInput,
   DecisionError,
   normalizeDecisionError,
+  parseSelectionBatchResult,
   planSelectionBatches,
   prepareSelectionCandidates,
   resolveSelectionResult,
@@ -112,12 +113,12 @@ export class DecisionService {
     if (this.repository.hasName(name)) {
       throw new DecisionError('DecisionProfileNameExists');
     }
-    this.registry.modelDescriptor(request.model, request.provider);
+    this.registry.modelBinding(request.model, request.provider);
     const registration = this.registry.registration(request.provider);
     const attributes = registration.validateAttributes(request.attributes ?? {});
 
     let credentialProfileId: string | undefined;
-    const { credentialType } = registration.descriptor;
+    const { credentialType } = registration;
     if (credentialType) {
       try {
         const credential = await this.credentialProfiles.create(
@@ -181,7 +182,7 @@ export class DecisionService {
     const nameChanged = nextName !== existing.name;
 
     let credentialProfileId = existing.credentialProfileId;
-    const { credentialType } = registration.descriptor;
+    const { credentialType } = registration;
     if (credentialType && (hasSecretEdits || nameChanged)) {
       try {
         if (credentialProfileId) {
@@ -275,10 +276,10 @@ export class DecisionService {
     const operation: ActiveOperation = { owner, controller };
     this.activeVerifications.add(operation);
     try {
-      this.registry.modelDescriptor(request.model, request.provider);
+      const binding = this.registry.modelBinding(request.model, request.provider);
       const registration = this.registry.registration(request.provider);
       const attributes = registration.validateAttributes(request.attributes ?? {});
-      const { credentialType } = registration.descriptor;
+      const { credentialType } = registration;
 
       let secrets: DecisionProfileSecrets = {};
       if (credentialType) {
@@ -307,6 +308,7 @@ export class DecisionService {
       await provider.verifyConnection(
         {
           model: request.model,
+          upstreamModelId: binding.upstreamModelId,
           provider: request.provider,
           attributes,
           secrets,
@@ -341,8 +343,8 @@ export class DecisionService {
 
     try {
       const profile = await this.resolveProfile(targetProfileId, { signal: controller.signal });
-      const modelDescriptor = this.registry.modelDescriptor(profile.model, profile.provider);
-      const { contextFields } = this.preferences.get();
+      const modelBinding = this.registry.modelBinding(profile.model, profile.provider);
+      const { contextFields, selectionThreshold } = this.preferences.get();
       const { candidates, locatorByIndex } = prepareSelectionCandidates(
         request.entries,
         contextFields,
@@ -352,11 +354,11 @@ export class DecisionService {
           matchedLocators: [],
           primaryLocator: null,
           evaluatedCount: 0,
-          globalComparisonPreserved: modelDescriptor.supportsGlobalComparison,
+          globalComparisonPreserved: modelBinding.supportsGlobalComparison,
         };
       }
 
-      const plan = planSelectionBatches(candidates, query, modelDescriptor);
+      const plan = planSelectionBatches(candidates, query, modelBinding);
       const provider = await this.registry.get(profile.provider, controller.signal);
 
       const currentTimeIso = request.currentTimeIso ?? nowIso();
@@ -371,17 +373,16 @@ export class DecisionService {
       };
 
       const batchResults = await this.runBatches(plan.batches, controller.signal, async (batch) => {
-        const result = await provider.evaluateSelection(
-          profile,
-          {
-            query,
-            context,
-            ...(batch.includeAllCandidates ? { allCandidates: candidates } : {}),
-            targetCandidates: batch.targetCandidates,
-          },
-          { threshold: DEFAULT_SELECTION_THRESHOLD, signal: controller.signal },
-        );
-        return result.decisions;
+        const evaluationInput = buildSelectionEvaluationInput({
+          query,
+          context,
+          ...(batch.includeAllCandidates ? { allCandidates: candidates } : {}),
+          targetCandidates: batch.targetCandidates,
+        });
+        const result = await provider.evaluate(profile, evaluationInput, {
+          signal: controller.signal,
+        });
+        return parseSelectionBatchResult(batch.targetCandidates, result, selectionThreshold);
       });
 
       const decisions = batchResults.flat();
@@ -456,7 +457,8 @@ export class DecisionService {
     ctx: OperationContext = {},
   ): Promise<ResolvedDecisionProfile> {
     const record = this.repository.get(id);
-    const { credentialType } = this.registry.descriptor(record.provider);
+    const binding = this.registry.modelBinding(record.model, record.provider);
+    const { credentialType } = this.registry.registration(record.provider);
     let secrets: DecisionProfileSecrets = {};
 
     if (credentialType) {
@@ -477,6 +479,7 @@ export class DecisionService {
 
     return {
       model: record.model,
+      upstreamModelId: binding.upstreamModelId,
       provider: record.provider,
       attributes: structuredClone(record.attributes),
       secrets,

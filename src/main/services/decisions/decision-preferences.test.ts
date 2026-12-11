@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultDecisionContextFields } from '@shared/decisions';
+import { defaultDecisionContextFields, defaultDecisionSelectionThreshold } from '@shared/decisions';
 import { DecisionPreferences } from './decision-preferences';
 
 const mocks = vi.hoisted(() => {
@@ -38,16 +38,17 @@ function createTempDir() {
 }
 
 describe('DecisionPreferences', () => {
-  it('defaults to all context fields enabled and pre-run confirmation enabled', () => {
+  it('defaults to all context fields, pre-run confirmation enabled, and 0.5 threshold', () => {
     createTempDir();
     const prefs = new DecisionPreferences();
     expect(prefs.get()).toEqual({
       contextFields: [...defaultDecisionContextFields],
       confirmBeforeSelect: true,
+      selectionThreshold: defaultDecisionSelectionThreshold,
     });
   });
 
-  it('persists canonical context field sets and confirmBeforeSelect across reloads', () => {
+  it('persists context fields, confirmBeforeSelect, and selectionThreshold across reloads', () => {
     createTempDir();
     const prefs = new DecisionPreferences();
     const updatedFields = prefs.setContextFields(['mediaType', 'size', 'mediaType']);
@@ -56,10 +57,14 @@ describe('DecisionPreferences', () => {
     const updatedConfirm = prefs.setConfirmBeforeSelect(false);
     expect(updatedConfirm.confirmBeforeSelect).toBe(false);
 
+    const updatedThreshold = prefs.setSelectionThreshold(0.7500000001);
+    expect(updatedThreshold.selectionThreshold).toBe(0.75);
+
     const reloaded = new DecisionPreferences();
     expect(reloaded.get()).toEqual({
       contextFields: ['size', 'mediaType'],
       confirmBeforeSelect: false,
+      selectionThreshold: 0.75,
     });
   });
 
@@ -70,5 +75,20 @@ describe('DecisionPreferences', () => {
 
     const reloaded = new DecisionPreferences();
     expect(reloaded.get().contextFields).toEqual([]);
+  });
+
+  it('rejects out-of-range or non-finite selection thresholds', () => {
+    createTempDir();
+    const prefs = new DecisionPreferences();
+    expect(() => prefs.setSelectionThreshold(0)).toThrowError(
+      expect.objectContaining({ code: 'InvalidArgument' }),
+    );
+    expect(() => prefs.setSelectionThreshold(1)).toThrowError(
+      expect.objectContaining({ code: 'InvalidArgument' }),
+    );
+    expect(() => prefs.setSelectionThreshold(Number.NaN)).toThrowError(
+      expect.objectContaining({ code: 'InvalidArgument' }),
+    );
+    expect(prefs.get().selectionThreshold).toBe(defaultDecisionSelectionThreshold);
   });
 });

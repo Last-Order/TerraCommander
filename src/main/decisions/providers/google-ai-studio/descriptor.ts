@@ -1,21 +1,24 @@
 import { z } from 'zod';
 import { DecisionError } from '@main/decisions/core/errors';
-import type { DecisionProfileAttributes, DecisionProviderDescriptor } from '@shared/decisions';
+import type { DecisionModelBinding } from '@main/decisions/core/ports';
+import type { DecisionFieldDescriptor, DecisionProfileAttributes } from '@shared/decisions';
 
 const attributesSchema = z.strictObject({});
 
-/** SDK-free descriptor: reading provider metadata never loads the Vercel AI SDK or Google provider. */
-export const googleAiStudioDescriptor: DecisionProviderDescriptor = {
-  id: 'google-ai-studio',
-  credentialType: 'google-ai-studio-api-key',
-  fields: [
+/** SDK-free registration metadata: reading provider catalog never loads the Vercel AI SDK. */
+export const googleAiStudioMetadata = {
+  id: 'google-ai-studio' as const,
+  credentialType: 'google-ai-studio-api-key' as const,
+  attributeFields: [] as readonly DecisionFieldDescriptor[],
+  models: [
     {
-      key: 'apiKey',
-      kind: 'secret',
-      required: true,
-      secret: true,
+      modelId: 'gemini-decision-1',
+      upstreamModelId: 'gemini-decision-1',
+      maxItemsPerRequest: 1000,
+      maxContextTokens: 262_144,
+      supportsGlobalComparison: true,
     },
-  ],
+  ] as readonly DecisionModelBinding[],
 };
 
 export function validateGoogleAiStudioAttributes(input: unknown): DecisionProfileAttributes {

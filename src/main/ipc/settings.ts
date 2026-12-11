@@ -5,6 +5,7 @@ import type { ApplicationServices } from '../services/application-services';
 import {
   decisionConfirmBeforeSelectSchema,
   decisionContextFieldsSchema,
+  decisionSelectionThresholdSchema,
 } from '../services/decisions/decision-preferences';
 import { transferConcurrencySchema } from '../services/tasks/transfer-preferences';
 import { updateBooleanSettingSchema } from '../services/updates/update-preferences';
@@ -60,6 +61,12 @@ const settingDefinitions: { [K in SettingKey]: SettingDefinition<K> } = {
     get: async (services) => (await services.decisionPreferences.get()).get().confirmBeforeSelect,
     set: async (services, value) =>
       (await services.decisionPreferences.get()).setConfirmBeforeSelect(value).confirmBeforeSelect,
+  },
+  'decisions.selectionThreshold': {
+    schema: decisionSelectionThresholdSchema,
+    get: async (services) => (await services.decisionPreferences.get()).get().selectionThreshold,
+    set: async (services, value) =>
+      (await services.decisionPreferences.get()).setSelectionThreshold(value).selectionThreshold,
   },
 };
 

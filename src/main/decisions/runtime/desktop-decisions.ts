@@ -6,7 +6,7 @@ import { DecisionService } from '@main/services/decisions/decision-service';
 import { DecisionProviderRegistry } from '../core/registry';
 import { DecisionProfileRepository } from '../persistence/profile-repository';
 import {
-  googleAiStudioDescriptor,
+  googleAiStudioMetadata,
   validateGoogleAiStudioAttributes,
 } from '../providers/google-ai-studio/descriptor';
 
@@ -22,7 +22,7 @@ export function createDesktopDecisionService(
   });
 
   registry.register({
-    descriptor: googleAiStudioDescriptor,
+    ...googleAiStudioMetadata,
     validateAttributes: validateGoogleAiStudioAttributes,
     create: async (services, signal) => {
       const { GoogleAiStudioProvider } = await import('../providers/google-ai-studio/provider');

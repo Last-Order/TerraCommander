@@ -1,4 +1,4 @@
-import type { CredentialType } from '../credentials';
+import type { CredentialFieldKind, CredentialType } from '../credentials';
 import type { Entry } from '../storage';
 import type { BrowserResult } from '../storage-browser';
 
@@ -21,7 +21,12 @@ export const defaultDecisionContextFields: readonly DecisionContextField[] = [
   ...decisionContextFields,
 ];
 
-export type DecisionFieldKind = 'text' | 'secret';
+export const minDecisionSelectionThreshold = 0.05;
+export const maxDecisionSelectionThreshold = 0.95;
+export const decisionSelectionThresholdStep = 0.05;
+export const defaultDecisionSelectionThreshold = 0.5;
+
+export type DecisionFieldKind = CredentialFieldKind;
 
 export type DecisionProfileAttributeValue = string | number | boolean;
 export type DecisionProfileAttributes = Record<string, DecisionProfileAttributeValue>;
